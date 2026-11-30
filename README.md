@@ -11,7 +11,7 @@ Jogo 2D desenvolvido em **Python** com **PyGame**, estruturado com base nos prin
 1. Clone o projeto
 
 ```bash
-$ https://github.com/caiomta/o-bar-do-truco.git
+$ git clone https://github.com/caiomta/o-bar-do-truco.git
 ```
 
 2. Entre na pasta e instale as dependências
