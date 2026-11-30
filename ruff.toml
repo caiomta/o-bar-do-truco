@@ -1,0 +1,36 @@
+# Limite de linha ajustado para sua preferência (Google original usa 80)
+line-length = 100
+indent-width = 4
+
+[lint]
+# Regras que refletem as boas práticas do Google Style Guide:
+# E/W: pycodestyle (formatação PEP 8)
+# F: Pyflakes (erros lógicos e imports não utilizados)
+# I: isort (ordenação e agrupamento de imports)
+# N: pep8-naming (convenções de nomenclatura: snake_case, CamelCase, etc.)
+# D: pydocstyle (estrutura de docstrings no padrão Google)
+# UP: pyupgrade (sintaxe moderna do Python)
+# B: flake8-bugbear (prevenção de bugs comuns)
+# Q: flake8-quotes (força o uso de aspas simples no linter)
+select = ["E", "W", "F", "I", "N", "D", "UP", "B", "Q"]
+
+[lint.pydocstyle]
+# Ativa o padrão oficial de docstrings do Google (Args:, Returns:, Raises:)
+convention = "google"
+
+[lint.flake8-quotes]
+# Garante que o linter também cobre aspas simples no código
+inline-quotes = "single"
+multiline-quotes = "double"
+docstring-quotes = "double"
+
+[lint.isort]
+# Padrão do Google: imports organizados e um por linha quando necessário
+force-single-line = false
+combine-as-imports = true
+
+[format]
+# Formatador automático com aspas simples e espaços
+quote-style = "single"
+indent-style = "space"
+docstring-code-format = true
