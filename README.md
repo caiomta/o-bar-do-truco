@@ -6,6 +6,29 @@ Jogo 2D desenvolvido em **Python** com **PyGame**, estruturado com base nos prin
 
 ---
 
+## 🕹️ Instruções para executar
+
+1. Clone o projeto
+
+```bash
+$ https://github.com/caiomta/o-bar-do-truco.git
+```
+
+2. Entre na pasta e instale as dependências
+
+```bash
+$ cd o-bar-do-truco
+$ pip install -r requirements.txt
+```
+
+3. Execute o arquivo principal
+
+```bash
+$ python main.py
+```
+
+---
+
 ## 📖 A história
 
 Depois de 15 anos de casamento, a esposa de **Bartô** pediu a separação. Arrasado, ele foi afogar as mágoas no **Bar do Truco**, e em apenas um mês acumulou uma dívida de **R$ 5.000** entre bebidas de procedência altamente duvidosa, apostas e outras péssimas decisões.
