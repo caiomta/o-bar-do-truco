@@ -15,17 +15,17 @@ from core.setting import (
 
 # estratégia escolhida: mapa via matriz/grid (20x11 tiles de 64px)
 BAR_LAYOUT = [
-    "WWWWWWWWWWWWWWWWWWWW",
-    "W..BBBBBBBB........W",  # B = Balcão
-    "W..................W",
-    "W..1.......2.......W",  # 1, 2, 3 = Mesas de Truco
-    "W..................W",
-    "W........P.........W",  # P = Gartô Baleno (Player)
-    "W..................W",
-    "W..3.......O.......W",  # O = Sr. Ovudo Dumpty (Boss)
-    "W..................W",
-    "W......N...........W",  # N = NPC bêbado
-    "WWWWWWWWWWWWWWWWWWWW",
+    'WWWWWWWWWWWWWWWWWWWW',
+    'W..BBBBBBBB........W',  # B = Balcão
+    'W..................W',
+    'W..1.......2.......W',  # 1, 2, 3 = Mesas de Truco
+    'W..................W',
+    'W........P.........W',  # P = Gartô Baleno (Player)
+    'W..................W',
+    'W..3.......O.......W',  # O = Sr. Ovudo Dumpty (Boss)
+    'W..................W',
+    'W......N...........W',  # N = NPC bêbado
+    'WWWWWWWWWWWWWWWWWWWW',
 ]
 
 
@@ -42,9 +42,7 @@ class Obstacle(pygame.sprite.Sprite):
 class Interactable(Obstacle):
     # objeto sólido que também dispara um evento ao interagir
 
-    def __init__(
-        self, x: int, y: int, width: int, height: int, color: tuple, event_id: str
-    ):
+    def __init__(self, x: int, y: int, width: int, height: int, color: tuple, event_id: str):
         super().__init__(x, y, width, height, color)
         self.event_id = event_id
 
@@ -56,9 +54,7 @@ class Player(pygame.sprite.Sprite):
         super().__init__()
         self.image = pygame.Surface((48, 48))
         self.image.fill(COLOR_PLAYER)
-        self.rect = self.image.get_rect(
-            center=(x + TILE_SIZE // 2, y + TILE_SIZE // 2)
-        )
+        self.rect = self.image.get_rect(center=(x + TILE_SIZE // 2, y + TILE_SIZE // 2))
         self.pos = pygame.math.Vector2(self.rect.topleft)
         self.speed = PLAYER_SPEED
 
@@ -111,7 +107,7 @@ class BarMapScene:
         self.interactables = pygame.sprite.Group()
         self.all_sprites = pygame.sprite.Group()
         self.player = None
-        self.font = pygame.font.SysFont("arial", 16, bold=True)
+        self.font = pygame.font.SysFont('arial', 16, bold=True)
         self._build_map()
 
     def _build_map(self):
@@ -120,41 +116,35 @@ class BarMapScene:
                 x = col_idx * TILE_SIZE
                 y = row_idx * TILE_SIZE
 
-                if cell == "W":
+                if cell == 'W':
                     wall = Obstacle(x, y, TILE_SIZE, TILE_SIZE, COLOR_WALL)
                     self.walls.add(wall)
                     self.all_sprites.add(wall)
 
-                elif cell == "B":
+                elif cell == 'B':
                     counter = Obstacle(x, y, TILE_SIZE, TILE_SIZE, COLOR_COUNTER)
                     self.walls.add(counter)
                     self.all_sprites.add(counter)
 
-                elif cell in ("1", "2", "3"):
-                    table = Interactable(
-                        x, y, TILE_SIZE, TILE_SIZE, COLOR_TABLE, f"mesa_{cell}"
-                    )
+                elif cell in ('1', '2', '3'):
+                    table = Interactable(x, y, TILE_SIZE, TILE_SIZE, COLOR_TABLE, f'mesa_{cell}')
                     self.walls.add(table)
                     self.interactables.add(table)
                     self.all_sprites.add(table)
 
-                elif cell == "O":
-                    boss = Interactable(
-                        x, y, TILE_SIZE, TILE_SIZE, COLOR_BOSS, "boss_ovudo"
-                    )
+                elif cell == 'O':
+                    boss = Interactable(x, y, TILE_SIZE, TILE_SIZE, COLOR_BOSS, 'boss_ovudo')
                     self.walls.add(boss)
                     self.interactables.add(boss)
                     self.all_sprites.add(boss)
 
-                elif cell == "N":
-                    npc = Interactable(
-                        x, y, TILE_SIZE, TILE_SIZE, COLOR_NPC, "npc_bebado"
-                    )
+                elif cell == 'N':
+                    npc = Interactable(x, y, TILE_SIZE, TILE_SIZE, COLOR_NPC, 'npc_bebado')
                     self.walls.add(npc)
                     self.interactables.add(npc)
                     self.all_sprites.add(npc)
 
-                elif cell == "P":
+                elif cell == 'P':
                     self.player = Player(x, y)
                     self.all_sprites.add(self.player)
 
@@ -179,11 +169,11 @@ class BarMapScene:
             self._emit_event(nearby.event_id)
 
     def _emit_event(self, event_id: str):
-        print(f"[BarMapScene] Evento emitido: {event_id}")
+        print(f'[BarMapScene] Evento emitido: {event_id}')
         if self.scene_manager:
-            if hasattr(self.scene_manager, "on_map_event"):
+            if hasattr(self.scene_manager, 'on_map_event'):
                 self.scene_manager.on_map_event(event_id)
-            elif hasattr(self.scene_manager, "trigger_event"):
+            elif hasattr(self.scene_manager, 'trigger_event'):
                 self.scene_manager.trigger_event(event_id)
 
     def update(self, dt: float = 0.016):
@@ -204,6 +194,6 @@ class BarMapScene:
         nearby = self._get_nearby_interactable()
         if nearby:
             prompt = self.font.render(
-                f"Pressione [E] para interagir ({nearby.event_id})", True, (255, 255, 0)
+                f'Pressione [E] para interagir ({nearby.event_id})', True, (255, 255, 0)
             )
             screen.blit(prompt, (20, 688))
