@@ -1,4 +1,4 @@
-# core/setting.py
+"""Constantes e configurações globais de O Bar do Truco."""
 
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720

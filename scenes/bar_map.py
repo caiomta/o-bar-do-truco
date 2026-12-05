@@ -1,6 +1,10 @@
-# scenes/bar_map.py
+"""Cena principal de exploração do Bar do Truco."""
+
+from __future__ import annotations
+
 import pygame
 
+from core.scene_manager import Scene, SceneContext, SceneManager, SceneState
 from core.setting import (
     COLOR_BOSS,
     COLOR_COUNTER,
@@ -28,11 +32,50 @@ BAR_LAYOUT = [
     'WWWWWWWWWWWWWWWWWWWW',
 ]
 
+INTERACTION_MARGIN = 12
+
+INTERACTION_TARGETS: dict[str, SceneState] = {
+    'mesa_1': SceneState.TRUCO,
+    'mesa_2': SceneState.TRUCO,
+    'mesa_3': SceneState.TRUCO,
+    'boss_ovudo': SceneState.TRUCO,
+    'npc_bebado': SceneState.CUTSCENE,
+}
+
+_OBSTACLE_COLORS: dict[str, tuple[int, int, int]] = {
+    'W': COLOR_WALL,
+    'B': COLOR_COUNTER,
+}
+
+_INTERACTABLE_SPECS: dict[str, tuple[tuple[int, int, int], str]] = {
+    '1': (COLOR_TABLE, 'mesa_1'),
+    '2': (COLOR_TABLE, 'mesa_2'),
+    '3': (COLOR_TABLE, 'mesa_3'),
+    'O': (COLOR_BOSS, 'boss_ovudo'),
+    'N': (COLOR_NPC, 'npc_bebado'),
+}
+
 
 class Obstacle(pygame.sprite.Sprite):
-    # representa paredes e objetos sólidos do bar.
+    """Representa paredes e objetos sólidos do bar."""
 
-    def __init__(self, x: int, y: int, width: int, height: int, color: tuple):
+    def __init__(
+        self,
+        x: int,
+        y: int,
+        width: int,
+        height: int,
+        color: tuple[int, int, int],
+    ) -> None:
+        """Inicializa o obstáculo com posição, dimensões e cor.
+
+        Args:
+            x: Posição horizontal inicial em pixels.
+            y: Posição vertical inicial em pixels.
+            width: Largura do obstáculo em pixels.
+            height: Altura do obstáculo em pixels.
+            color: Cor RGB usada para preencher a superfície do obstáculo.
+        """
         super().__init__()
         self.image = pygame.Surface((width, height))
         self.image.fill(color)
@@ -40,17 +83,44 @@ class Obstacle(pygame.sprite.Sprite):
 
 
 class Interactable(Obstacle):
-    # objeto sólido que também dispara um evento ao interagir
+    """Objeto sólido que dispara uma transição de cena ao interagir."""
 
-    def __init__(self, x: int, y: int, width: int, height: int, color: tuple, event_id: str):
+    def __init__(
+        self,
+        x: int,
+        y: int,
+        width: int,
+        height: int,
+        color: tuple[int, int, int],
+        event_id: str,
+        target_state: SceneState,
+    ) -> None:
+        """Inicializa o objeto interativo com identificador e estado de destino.
+
+        Args:
+            x: Posição horizontal inicial em pixels.
+            y: Posição vertical inicial em pixels.
+            width: Largura do objeto em pixels.
+            height: Altura do objeto em pixels.
+            color: Cor RGB usada para preencher a superfície do objeto.
+            event_id: Identificador do evento enviado no contexto da transição.
+            target_state: Estado de destino no `SceneManager` ao interagir.
+        """
         super().__init__(x, y, width, height, color)
-        self.event_id = event_id
+        self.event_id: str = event_id
+        self.target_state: SceneState = target_state
 
 
 class Player(pygame.sprite.Sprite):
-    # protagonista Gartô Baleno com movimentação WASD/Setas e colisão
+    """Protagonista Gartô Baleno com movimentação WASD/Setas e colisão."""
 
-    def __init__(self, x: int, y: int):
+    def __init__(self, x: int, y: int) -> None:
+        """Inicializa o protagonista na posição inicial do mapa.
+
+        Args:
+            x: Coordenada horizontal do canto superior esquerdo do tile de spawn.
+            y: Coordenada vertical do canto superior esquerdo do tile de spawn.
+        """
         super().__init__()
         self.image = pygame.Surface((48, 48))
         self.image.fill(COLOR_PLAYER)
@@ -58,7 +128,16 @@ class Player(pygame.sprite.Sprite):
         self.pos = pygame.math.Vector2(self.rect.topleft)
         self.speed = PLAYER_SPEED
 
-    def update(self, dt: float, walls: pygame.sprite.Group):
+    def update(self, dt: float, walls: pygame.sprite.Group) -> None:
+        """Atualiza a movimentação do jogador e resolve colisões.
+
+        Args:
+            dt: Tempo decorrido desde o último frame, em segundos.
+            walls: Grupo de sprites sólidos usados na detecção de colisão.
+        """
+        if dt <= 0:
+            return
+
         keys = pygame.key.get_pressed()
         direction = pygame.math.Vector2(0, 0)
 
@@ -84,7 +163,7 @@ class Player(pygame.sprite.Sprite):
                     self.rect.right = wall.rect.left
                 elif direction.x < 0:
                     self.rect.left = wall.rect.right
-                self.pos.x = self.rect.x
+                self.pos.x = float(self.rect.x)
 
         # movimentação e colisão no eixo Y
         self.pos.y += direction.y * self.speed * dt
@@ -95,105 +174,144 @@ class Player(pygame.sprite.Sprite):
                     self.rect.bottom = wall.rect.top
                 elif direction.y < 0:
                     self.rect.top = wall.rect.bottom
-                self.pos.y = self.rect.y
+                self.pos.y = float(self.rect.y)
 
 
-class BarMapScene:
-    # cena principal de exploração do Bar do Truco.
+class BarMapScene(Scene):
+    """Cena principal de exploração do Bar do Truco."""
 
-    def __init__(self, scene_manager=None):
-        self.scene_manager = scene_manager
+    def __init__(self, manager: SceneManager) -> None:
+        """Inicializa grupos de sprites, fonte e constrói o layout do bar.
+
+        Args:
+            manager: Instância do `SceneManager` responsável pelas transições.
+        """
+        super().__init__(manager)
+        if not pygame.font.get_init():
+            pygame.font.init()
+
         self.walls = pygame.sprite.Group()
         self.interactables = pygame.sprite.Group()
         self.all_sprites = pygame.sprite.Group()
-        self.player = None
+        self.player: Player | None = None
+        self.last_context: SceneContext = {}
         self.font = pygame.font.SysFont('arial', 16, bold=True)
         self._build_map()
 
-    def _build_map(self):
+    def _build_map(self) -> None:
         for row_idx, row in enumerate(BAR_LAYOUT):
             for col_idx, cell in enumerate(row):
                 x = col_idx * TILE_SIZE
                 y = row_idx * TILE_SIZE
 
-                if cell == 'W':
-                    wall = Obstacle(x, y, TILE_SIZE, TILE_SIZE, COLOR_WALL)
-                    self.walls.add(wall)
-                    self.all_sprites.add(wall)
-
-                elif cell == 'B':
-                    counter = Obstacle(x, y, TILE_SIZE, TILE_SIZE, COLOR_COUNTER)
-                    self.walls.add(counter)
-                    self.all_sprites.add(counter)
-
-                elif cell in ('1', '2', '3'):
-                    table = Interactable(x, y, TILE_SIZE, TILE_SIZE, COLOR_TABLE, f'mesa_{cell}')
-                    self.walls.add(table)
-                    self.interactables.add(table)
-                    self.all_sprites.add(table)
-
-                elif cell == 'O':
-                    boss = Interactable(x, y, TILE_SIZE, TILE_SIZE, COLOR_BOSS, 'boss_ovudo')
-                    self.walls.add(boss)
-                    self.interactables.add(boss)
-                    self.all_sprites.add(boss)
-
-                elif cell == 'N':
-                    npc = Interactable(x, y, TILE_SIZE, TILE_SIZE, COLOR_NPC, 'npc_bebado')
-                    self.walls.add(npc)
-                    self.interactables.add(npc)
-                    self.all_sprites.add(npc)
-
+                if cell in _OBSTACLE_COLORS:
+                    obstacle = Obstacle(x, y, TILE_SIZE, TILE_SIZE, _OBSTACLE_COLORS[cell])
+                    self.walls.add(obstacle)
+                    self.all_sprites.add(obstacle)
+                elif cell in _INTERACTABLE_SPECS:
+                    color, event_id = _INTERACTABLE_SPECS[cell]
+                    obj = Interactable(
+                        x,
+                        y,
+                        TILE_SIZE,
+                        TILE_SIZE,
+                        color,
+                        event_id,
+                        INTERACTION_TARGETS[event_id],
+                    )
+                    self.walls.add(obj)
+                    self.interactables.add(obj)
+                    self.all_sprites.add(obj)
                 elif cell == 'P':
                     self.player = Player(x, y)
                     self.all_sprites.add(self.player)
 
-    def handle_events(self, events: list):
+    def on_enter(self, context: SceneContext | None = None) -> None:
+        """Registra o contexto recebido ao entrar na cena do bar.
+
+        Args:
+            context: Dados opcionais da transição recebidos pelo gerenciador.
+        """
+        self.last_context = dict(context) if context is not None else {}
+
+    def on_exit(self) -> None:
+        """Executa limpeza leve ao sair da cena preservando a posição do jogador."""
+
+    def handle_events(self, events: list[pygame.event.Event]) -> None:
+        """Processa eventos de teclado para interação com objetos.
+
+        Args:
+            events: Lista de eventos coletados pelo loop principal do Pygame.
+        """
         for event in events:
             if event.type == pygame.KEYDOWN and event.key == pygame.K_e:
                 self._check_interaction()
 
-    def _get_nearby_interactable(self):
-        if not self.player:
+    def _get_nearby_interactable(self) -> Interactable | None:
+        if self.player is None:
             return None
 
-        interaction_area = self.player.rect.inflate(24, 24)
-        for obj in self.interactables:
-            if interaction_area.colliderect(obj.rect):
-                return obj
-        return None
+        interaction_area = self.player.rect.inflate(
+            INTERACTION_MARGIN * 2,
+            INTERACTION_MARGIN * 2,
+        )
+        candidates: list[Interactable] = [
+            obj
+            for obj in self.interactables
+            if isinstance(obj, Interactable) and interaction_area.colliderect(obj.rect)
+        ]
+        if not candidates:
+            return None
 
-    def _check_interaction(self):
+        px, py = self.player.rect.center
+        return min(
+            candidates,
+            key=lambda obj: (obj.rect.centerx - px) ** 2 + (obj.rect.centery - py) ** 2,
+        )
+
+    def _check_interaction(self) -> None:
         nearby = self._get_nearby_interactable()
-        if nearby:
-            self._emit_event(nearby.event_id)
+        if nearby is not None:
+            self._trigger_interaction(nearby)
 
-    def _emit_event(self, event_id: str):
-        print(f'[BarMapScene] Evento emitido: {event_id}')
-        if self.scene_manager:
-            if hasattr(self.scene_manager, 'on_map_event'):
-                self.scene_manager.on_map_event(event_id)
-            elif hasattr(self.scene_manager, 'trigger_event'):
-                self.scene_manager.trigger_event(event_id)
+    def _trigger_interaction(self, interactable: Interactable) -> None:
+        context: SceneContext = {
+            'event_id': interactable.event_id,
+            'source': SceneState.BAR_MAP.value,
+        }
+        self.manager.change_scene(interactable.target_state, context=context)
 
-    def update(self, dt: float = 0.016):
-        if self.player:
+    def update(self, dt: float) -> None:
+        """Atualiza o estado da cena a cada frame.
+
+        Args:
+            dt: Tempo decorrido desde o último frame, em segundos.
+        """
+        if self.player is not None:
             self.player.update(dt, self.walls)
 
-    def draw(self, screen: pygame.Surface):
-        screen.fill(COLOR_FLOOR)
-        self.all_sprites.draw(screen)
+    def draw(self, surface: pygame.Surface) -> None:
+        """Renderiza o chão, sprites, rótulos e aviso de interação.
+
+        Args:
+            surface: Superfície principal onde a cena será desenhada.
+        """
+        surface.fill(COLOR_FLOOR)
+        self.all_sprites.draw(surface)
 
         # desenha rótulos sobre os objetos interativos
         for obj in self.interactables:
-            label = self.font.render(obj.event_id, True, (255, 255, 255))
-            label_rect = label.get_rect(center=(obj.rect.centerx, obj.rect.top - 12))
-            screen.blit(label, label_rect)
+            if isinstance(obj, Interactable):
+                label = self.font.render(obj.event_id, True, (255, 255, 255))
+                label_rect = label.get_rect(center=(obj.rect.centerx, obj.rect.top - 12))
+                surface.blit(label, label_rect)
 
         # mostra aviso na tela quando o Gartô está perto de algo interativo
         nearby = self._get_nearby_interactable()
-        if nearby:
+        if nearby is not None:
             prompt = self.font.render(
-                f'Pressione [E] para interagir ({nearby.event_id})', True, (255, 255, 0)
+                f'Pressione [E] para interagir ({nearby.event_id})',
+                True,
+                (255, 255, 0),
             )
-            screen.blit(prompt, (20, 688))
+            surface.blit(prompt, (20, 688))
