@@ -49,6 +49,12 @@ class MinimalScene(Scene):
     def draw(self, surface: pygame.Surface) -> None:
         pass
 
+    def on_enter(self, context: SceneContext | None = None) -> None:
+        pass
+
+    def on_exit(self) -> None:
+        pass
+
 
 class SceneManagerTests(unittest.TestCase):
     def test_scene_states_contains_expected_members(self) -> None:
@@ -76,8 +82,27 @@ class SceneManagerTests(unittest.TestCase):
             def update(self, dt: float) -> None:
                 pass
 
+            def on_enter(self, context: SceneContext | None = None) -> None:
+                pass
+
+            def on_exit(self) -> None:
+                pass
+
         with self.assertRaises(TypeError):
             MissingDrawScene(manager)  # type: ignore[abstract]
+
+        class MissingLifecycleScene(Scene):
+            def handle_events(self, events: list[pygame.event.Event]) -> None:
+                pass
+
+            def update(self, dt: float) -> None:
+                pass
+
+            def draw(self, surface: pygame.Surface) -> None:
+                pass
+
+        with self.assertRaises(TypeError):
+            MissingLifecycleScene(manager)  # type: ignore[abstract]
 
         minimal = MinimalScene(manager)
         self.assertIs(minimal.manager, manager)
