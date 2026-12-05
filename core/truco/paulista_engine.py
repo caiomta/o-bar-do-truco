@@ -1,0 +1,573 @@
+"""Motor real do Truco Paulista 2v2 aderente ao protocolo ``TrucoEngine``."""
+
+from dataclasses import replace
+
+from core.truco.betting import BetManager
+from core.truco.bots import BotRole, BotState, PartnerSignal
+from core.truco.cards import Card, CardRank, Deck
+from core.truco.deck import PaulistaDeck
+from core.truco.rules import (
+    get_manilha_rank,
+    resolve_hand_winner,
+    resolve_trick_winner,
+)
+from core.truco.states import (
+    WINNING_SCORE,
+    ItemEffectContext,
+    ItemEffectResult,
+    MatchPhase,
+    MatchState,
+    PlayedCard,
+    PlayerState,
+    RoundState,
+    SeatPosition,
+    TeamId,
+    TeamScores,
+    TrucoResponse,
+)
+
+_REVEAL_ITEM_IDS: frozenset[str] = frozenset(
+    {'reveal_card', 'revelar_carta', 'oculos_nerd', 'baralho_marcado'}
+)
+
+
+def _build_default_players() -> tuple[PlayerState, ...]:
+    """Cria os quatro jogadores padrão da mesa 2v2 em sentido anti-horário."""
+    return (
+        PlayerState(
+            player_id='barto',
+            name='Bartô',
+            team=TeamId.TEAM_A,
+            seat=SeatPosition.BOTTOM,
+            is_human=True,
+            bot_state=None,
+        ),
+        PlayerState(
+            player_id='rival_1',
+            name='Zé da Mesa',
+            team=TeamId.TEAM_B,
+            seat=SeatPosition.RIGHT,
+            is_human=False,
+            bot_state=BotState(
+                player_id='rival_1',
+                role=BotRole.OPPONENT,
+                bluff_tendency=0.35,
+                speech_pool=('Truco, marreco!', 'Quero ver cobrir essa!'),
+            ),
+        ),
+        PlayerState(
+            player_id='partner',
+            name='Parceiro',
+            team=TeamId.TEAM_A,
+            seat=SeatPosition.TOP,
+            is_human=False,
+            bot_state=BotState(
+                player_id='partner',
+                role=BotRole.PARTNER,
+                bluff_tendency=0.15,
+                speech_pool=('Confia no parceiro!', 'Deixa comigo!'),
+            ),
+        ),
+        PlayerState(
+            player_id='rival_2',
+            name='Chico Blefe',
+            team=TeamId.TEAM_B,
+            seat=SeatPosition.LEFT,
+            is_human=False,
+            bot_state=BotState(
+                player_id='rival_2',
+                role=BotRole.OPPONENT,
+                bluff_tendency=0.6,
+                speech_pool=('Essa rodada já é nossa!', 'Pode mandar que eu aceito!'),
+            ),
+        ),
+    )
+
+
+def _validate_players(players: tuple[PlayerState, ...]) -> None:
+    """Valida que a mesa possui exatamente 4 jogadores distribuídos em 2 duplas."""
+    if len(players) != 4:
+        raise ValueError(f'Truco 2v2 requires exactly 4 players; got {len(players)}.')
+    player_ids = {player.player_id for player in players}
+    if len(player_ids) != 4:
+        raise ValueError('All players at the table must have unique player_id values.')
+    team_a_count = sum(1 for player in players if player.team is TeamId.TEAM_A)
+    team_b_count = sum(1 for player in players if player.team is TeamId.TEAM_B)
+    if team_a_count != 2 or team_b_count != 2:
+        raise ValueError('Truco 2v2 requires exactly 2 players in TEAM_A and 2 in TEAM_B.')
+
+
+class PaulistaTrucoEngine:
+    """Implementação oficial do motor de Truco Paulista 2v2 para ``TrucoEngine``."""
+
+    def __init__(
+        self,
+        deck: Deck | None = None,
+        players: tuple[PlayerState, ...] | None = None,
+        initial_scores: TeamScores | None = None,
+        auto_start: bool = True,
+    ) -> None:
+        """Inicializa o motor de Truco Paulista 2v2.
+
+        Args:
+            deck: Provedor de baralho conforme protocolo ``Deck``.
+            players: Tupla opcional dos 4 jogadores sentados à mesa.
+            initial_scores: Placar inicial opcional das duplas.
+            auto_start: Se ``True``, inicia automaticamente a primeira mão
+                quando a partida ainda não estiver encerrada.
+        """
+        self._deck: Deck = deck if deck is not None else PaulistaDeck()
+        table_players = players if players is not None else _build_default_players()
+        _validate_players(table_players)
+
+        self._bet_manager = BetManager()
+        scores = initial_scores if initial_scores is not None else TeamScores()
+
+        winner_team: TeamId | None = None
+        phase = MatchPhase.WAITING_START
+        if scores.team_a >= WINNING_SCORE:
+            winner_team = TeamId.TEAM_A
+            phase = MatchPhase.MATCH_FINISHED
+        elif scores.team_b >= WINNING_SCORE:
+            winner_team = TeamId.TEAM_B
+            phase = MatchPhase.MATCH_FINISHED
+
+        self._state = MatchState(
+            players=table_players,
+            scores=scores,
+            current_turn_player_id=table_players[0].player_id,
+            dealer_player_id=table_players[-1].player_id,
+            round_state=RoundState(),
+            phase=phase,
+            winner_team=winner_team,
+        )
+        if auto_start and not self._state.is_finished:
+            self.start_hand()
+
+    def get_state(self) -> MatchState:
+        """Retorna o snapshot atual e imutável da partida.
+
+        Returns:
+            Instância de ``MatchState`` consumida por UI e bots.
+        """
+        return self._state
+
+    def start_hand(self) -> MatchState:
+        """Inicia uma nova mão distribuindo cartas, vira e verificando mão de 11.
+
+        Returns:
+            Estado atualizado da partida após preparar a mão.
+
+        Raises:
+            ValueError: Se a partida já estiver encerrada.
+        """
+        if self._state.is_finished:
+            raise ValueError('Cannot start a new hand after match has finished.')
+
+        self._deck.reset()
+        self._deck.shuffle()
+        hands = self.deal_cards()
+        vira, manilha_rank = self.draw_vira()
+        bet = self._bet_manager.reset()
+
+        updated_players = tuple(
+            replace(
+                player,
+                hand=hands[idx],
+                bot_state=(
+                    replace(player.bot_state, pending_signal=None)
+                    if player.bot_state is not None
+                    else None
+                ),
+            )
+            for idx, player in enumerate(self._state.players)
+        )
+
+        dealer_index = self._player_index(self._state.dealer_player_id)
+        first_player = updated_players[(dealer_index + 1) % len(updated_players)]
+
+        team_a_at_eleven = self._state.scores.team_a == WINNING_SCORE - 1
+        team_b_at_eleven = self._state.scores.team_b == WINNING_SCORE - 1
+        is_iron_hand = team_a_at_eleven and team_b_at_eleven
+        is_hand_of_eleven = team_a_at_eleven != team_b_at_eleven
+        phase = MatchPhase.AWAITING_HAND_OF_ELEVEN if is_hand_of_eleven else MatchPhase.PLAYING
+
+        next_hand_number = self._state.round_state.hand_number + 1
+        self._state = replace(
+            self._state,
+            players=updated_players,
+            current_turn_player_id=first_player.player_id,
+            round_state=RoundState(
+                hand_number=next_hand_number,
+                trick_number=1,
+                vira=vira,
+                manilha_rank=manilha_rank,
+                bet=bet,
+                is_hand_of_eleven=is_hand_of_eleven,
+                is_iron_hand=is_iron_hand,
+            ),
+            phase=phase,
+        )
+        return self._state
+
+    def deal_cards(self) -> tuple[tuple[Card, ...], ...]:
+        """Distribui três cartas para cada um dos quatro jogadores da mesa.
+
+        Returns:
+            Tupla com as quatro mãos distribuídas.
+        """
+        return self._deck.deal(player_count=4, cards_per_player=3)
+
+    def draw_vira(self) -> tuple[Card, CardRank]:
+        """Sorteia a carta vira e calcula o rank circular da manilha da mão.
+
+        Returns:
+            Par ``(vira, manilha_rank)`` definido para a mão atual.
+        """
+        vira = self._deck.draw_vira()
+        return (vira, get_manilha_rank(vira))
+
+    def play_card(self, player_id: str, card_index: int) -> MatchState:
+        """Move uma carta da mão do jogador para a mesa e avança o turno.
+
+        Quando o quarto jogador coloca sua carta na mesa, a vaza é resolvida
+        automaticamente via ``resolve_trick()``.
+
+        Args:
+            player_id: Identificador do jogador da vez.
+            card_index: Índice válido da carta na mão do jogador.
+
+        Returns:
+            Estado atualizado da partida após a jogada (ou resolução da vaza).
+
+        Raises:
+            ValueError: Se a fase não permitir jogada, se não for o turno do
+                jogador ou se o índice da carta for inválido.
+        """
+        if self._state.phase is not MatchPhase.PLAYING:
+            raise ValueError(f'Cannot play card during phase {self._state.phase}.')
+        if player_id != self._state.current_turn_player_id:
+            raise ValueError(
+                f'Expected turn for {self._state.current_turn_player_id}, got {player_id}.'
+            )
+
+        player = self._state.get_player(player_id)
+        if card_index < 0 or card_index >= len(player.hand):
+            raise ValueError(f'Invalid card_index {card_index} for player {player_id}.')
+
+        played_card = player.hand[card_index]
+        new_hand = player.hand[:card_index] + player.hand[card_index + 1 :]
+        updated_players = tuple(
+            replace(item, hand=new_hand) if item.player_id == player_id else item
+            for item in self._state.players
+        )
+        new_table_cards = self._state.round_state.table_cards + (
+            PlayedCard(player_id=player_id, card=played_card),
+        )
+        current_index = self._player_index(player_id)
+        next_player = updated_players[(current_index + 1) % len(updated_players)]
+
+        self._state = replace(
+            self._state,
+            players=updated_players,
+            current_turn_player_id=next_player.player_id,
+            round_state=replace(self._state.round_state, table_cards=new_table_cards),
+        )
+
+        if len(new_table_cards) == len(updated_players):
+            return self.resolve_trick()
+        return self._state
+
+    def resolve_trick(self) -> MatchState:
+        """Resolve a vaza atual considerando a manilha vigente e regras de desempate.
+
+        Returns:
+            Estado atualizado com vencedor da vaza, próximo líder ou fim da mão.
+
+        Raises:
+            ValueError: Se houver menos de 4 cartas na mesa ou manilha indefinida.
+        """
+        table_cards = self._state.round_state.table_cards
+        if len(table_cards) < len(self._state.players):
+            raise ValueError('Cannot resolve trick before all 4 players play a card.')
+
+        manilha_rank = self._state.round_state.manilha_rank
+        if manilha_rank is None:
+            raise ValueError('Cannot resolve trick without an active manilha_rank.')
+
+        player_teams = {player.player_id: player.team for player in self._state.players}
+        outcome, winner_player_id = resolve_trick_winner(
+            table_cards=table_cards,
+            manilha_rank=manilha_rank,
+            player_teams=player_teams,
+        )
+        updated_outcomes = self._state.round_state.trick_winners + (outcome,)
+        next_turn_player_id = (
+            winner_player_id if winner_player_id is not None else table_cards[0].player_id
+        )
+
+        updated_round = replace(
+            self._state.round_state,
+            table_cards=(),
+            trick_winners=updated_outcomes,
+            trick_number=min(3, len(updated_outcomes) + 1),
+        )
+        self._state = replace(
+            self._state,
+            current_turn_player_id=next_turn_player_id,
+            round_state=updated_round,
+        )
+
+        hand_winner = resolve_hand_winner(updated_outcomes)
+        if hand_winner is not None:
+            return self._finish_hand(
+                winner_team=hand_winner,
+                points=self._state.round_state.bet.current_value,
+            )
+
+        if len(updated_outcomes) >= 3:
+            return self._finish_hand(winner_team=None, points=0)
+
+        return self._state
+
+    def request_truco(self, player_id: str) -> MatchState:
+        """Solicita aumento de aposta (Truco, 6, 9 ou 12) em nome da dupla.
+
+        Args:
+            player_id: Identificador do jogador que solicita o aumento.
+
+        Returns:
+            Estado atualizado aguardando resposta da dupla adversária.
+
+        Raises:
+            ValueError: Se a fase não for ``PLAYING``, se estiver em Mão de 11 ou
+                Mão de Ferro, se a mesma dupla pedir em sequência ou no teto (12).
+        """
+        if self._state.phase is not MatchPhase.PLAYING:
+            raise ValueError(f'Cannot request truco during phase {self._state.phase}.')
+        if self._state.round_state.is_hand_of_eleven or self._state.round_state.is_iron_hand:
+            raise ValueError('Cannot request truco during Hand of Eleven or Iron Hand.')
+
+        requester = self._state.get_player(player_id)
+        next_bet = self._bet_manager.request_raise(requester.team)
+        self._state = replace(
+            self._state,
+            round_state=replace(self._state.round_state, bet=next_bet),
+            phase=MatchPhase.AWAITING_TRUCO_RESPONSE,
+        )
+        return self._state
+
+    def respond_truco(self, player_id: str, response: TrucoResponse) -> MatchState:
+        """Processa a resposta da dupla desafiada a um pedido de truco.
+
+        Args:
+            player_id: Identificador do jogador da dupla desafiada que responde.
+            response: Ação escolhida (``ACCEPT``, ``FOLD`` ou ``RAISE``).
+
+        Returns:
+            Estado atualizado da partida após processar a resposta.
+
+        Raises:
+            ValueError: Se não houver pedido pendente, se o jogador pertencer à
+                dupla solicitante ou se a resposta for inválida.
+        """
+        bet = self._state.round_state.bet
+        if self._state.phase is not MatchPhase.AWAITING_TRUCO_RESPONSE or not bet.awaiting_response:
+            raise ValueError('No truco request is awaiting response.')
+
+        responder = self._state.get_player(player_id)
+        if responder.team is bet.requester_team:
+            raise ValueError('Requester team cannot respond to its own truco request.')
+
+        if response is TrucoResponse.ACCEPT:
+            accepted_bet = self._bet_manager.accept()
+            self._state = replace(
+                self._state,
+                round_state=replace(self._state.round_state, bet=accepted_bet),
+                phase=MatchPhase.PLAYING,
+            )
+            return self._state
+
+        if response is TrucoResponse.FOLD:
+            winner_team, points = self._bet_manager.fold()
+            return self._finish_hand(winner_team=winner_team, points=points)
+
+        if response is TrucoResponse.RAISE:
+            raised_bet = self._bet_manager.request_raise(responder.team)
+            self._state = replace(
+                self._state,
+                round_state=replace(self._state.round_state, bet=raised_bet),
+                phase=MatchPhase.AWAITING_TRUCO_RESPONSE,
+            )
+            return self._state
+
+        raise ValueError(f'Unsupported truco response: {response}.')
+
+    def respond_hand_of_eleven(self, player_id: str, accept: bool) -> MatchState:
+        """Processa a decisão da dupla com 11 pontos na Mão de 11.
+
+        Args:
+            player_id: Identificador do jogador pertencente à dupla com 11 pontos.
+            accept: ``True`` para jogar valendo 3 pontos; ``False`` para correr
+                e conceder 1 ponto à dupla adversária.
+
+        Returns:
+            Estado atualizado da partida após a decisão.
+
+        Raises:
+            ValueError: Se a partida não estiver em ``AWAITING_HAND_OF_ELEVEN``
+                ou se o jogador não pertencer à dupla que está com 11 pontos.
+        """
+        if (
+            self._state.phase is not MatchPhase.AWAITING_HAND_OF_ELEVEN
+            or not self._state.round_state.is_hand_of_eleven
+        ):
+            raise ValueError('No Hand of Eleven decision is pending.')
+
+        responder = self._state.get_player(player_id)
+        team_at_eleven = (
+            TeamId.TEAM_A if self._state.scores.team_a == WINNING_SCORE - 1 else TeamId.TEAM_B
+        )
+        if responder.team is not team_at_eleven:
+            raise ValueError(f'Only {team_at_eleven.value} can decide on Hand of Eleven.')
+
+        if accept:
+            bet_at_three = self._bet_manager.set_current_value(3)
+            self._state = replace(
+                self._state,
+                round_state=replace(self._state.round_state, bet=bet_at_three),
+                phase=MatchPhase.PLAYING,
+            )
+            return self._state
+
+        opposing_team = TeamId.TEAM_B if team_at_eleven is TeamId.TEAM_A else TeamId.TEAM_A
+        return self._finish_hand(winner_team=opposing_team, points=1)
+
+    def award_points(self, team: TeamId, points: int) -> MatchState:
+        """Soma pontos ao placar da dupla e encerra a partida ao atingir 12.
+
+        Args:
+            team: Dupla que receberá a pontuação.
+            points: Quantidade de pontos conquistada.
+
+        Returns:
+            Estado atualizado da partida após contabilizar a pontuação.
+        """
+        new_scores = self._state.scores.with_points_added(team, points)
+        has_won = new_scores.for_team(team) >= WINNING_SCORE
+        self._state = replace(
+            self._state,
+            scores=new_scores,
+            phase=MatchPhase.MATCH_FINISHED if has_won else self._state.phase,
+            winner_team=team if has_won else self._state.winner_team,
+        )
+        return self._state
+
+    def send_signal(self, player_id: str, signal: PartnerSignal) -> MatchState:
+        """Envia um sinal tático do jogador da dupla A para o bot parceiro.
+
+        Args:
+            player_id: Identificador do jogador remetente da dupla A.
+            signal: Sinal tático escolhido para orientar o parceiro.
+
+        Returns:
+            Estado atualizado com ``last_signal`` e ``pending_signal`` no parceiro.
+
+        Raises:
+            ValueError: Se o remetente não pertencer à dupla A.
+        """
+        sender = self._state.get_player(player_id)
+        if sender.team is not TeamId.TEAM_A:
+            raise ValueError('Only Team A players can send partner signals.')
+
+        updated_players = tuple(
+            replace(
+                player,
+                bot_state=replace(player.bot_state, pending_signal=signal),
+            )
+            if player.bot_state is not None and player.bot_state.role is BotRole.PARTNER
+            else player
+            for player in self._state.players
+        )
+        self._state = replace(
+            self._state,
+            players=updated_players,
+            round_state=replace(self._state.round_state, last_signal=signal),
+        )
+        return self._state
+
+    def apply_item(self, item_id: str, context: ItemEffectContext) -> ItemEffectResult:
+        """Aplica o efeito de um item especial no estado atual da partida.
+
+        Args:
+            item_id: Identificador único do item acionado.
+            context: Contexto com jogador acionador e alvo opcional.
+
+        Returns:
+            Resultado estruturado indicando se o efeito foi aplicado.
+
+        Raises:
+            ValueError: Se ``item_id`` estiver vazio ou ``context.player_id``
+                não existir na mesa.
+        """
+        if not item_id.strip():
+            raise ValueError('item_id cannot be empty.')
+        self._state.get_player(context.player_id)
+
+        if item_id in _REVEAL_ITEM_IDS and context.target_player_id is not None:
+            target = self._state.get_player(context.target_player_id)
+            card_index = 0 if context.target_card_index is None else context.target_card_index
+            if card_index < 0 or card_index >= len(target.hand):
+                return ItemEffectResult(
+                    applied=False,
+                    item_id=item_id,
+                    message=f'Índice de carta inválido para {target.name}.',
+                )
+
+            revealed = PlayedCard(
+                player_id=target.player_id,
+                card=target.hand[card_index],
+            )
+            updated_revealed = self._state.round_state.revealed_cards + (revealed,)
+            self._state = replace(
+                self._state,
+                round_state=replace(
+                    self._state.round_state,
+                    revealed_cards=updated_revealed,
+                ),
+            )
+            return ItemEffectResult(
+                applied=True,
+                item_id=item_id,
+                message=f'Carta revelada de {target.name}.',
+            )
+
+        return ItemEffectResult(
+            applied=False,
+            item_id=item_id,
+            message=f'Item {item_id} não possui efeito implementado no motor.',
+        )
+
+    def _player_index(self, player_id: str) -> int:
+        """Retorna o índice posicional do jogador na tupla da mesa."""
+        return next(
+            idx for idx, player in enumerate(self._state.players) if player.player_id == player_id
+        )
+
+    def _finish_hand(self, winner_team: TeamId | None, points: int) -> MatchState:
+        """Encerra a mão atual, gira o carteador e pontua caso haja vencedor."""
+        dealer_index = self._player_index(self._state.dealer_player_id)
+        next_dealer = self._state.players[(dealer_index + 1) % len(self._state.players)]
+
+        self._state = replace(
+            self._state,
+            dealer_player_id=next_dealer.player_id,
+            round_state=replace(
+                self._state.round_state,
+                bet=self._bet_manager.state,
+            ),
+            phase=MatchPhase.HAND_FINISHED,
+        )
+        if winner_team is not None and points > 0:
+            return self.award_points(winner_team, points)
+        return self._state
