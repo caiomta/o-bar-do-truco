@@ -1,1 +1,1 @@
-"""Componentes reutilizáveis de interface gráfica."""
+"""Módulo com os componentes de interface gráfica do usuário."""

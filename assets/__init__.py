@@ -1,1 +1,1 @@
-"""Recursos visuais e sonoros do jogo."""
+"""Módulo destinado aos recursos visuais, sonoros e fontes do jogo."""

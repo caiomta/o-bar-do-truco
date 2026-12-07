@@ -1,1 +1,1 @@
-"""Modelos de dados e catálogos estáticos do jogo."""
+"""Módulo com os dados e definições de entidades do jogo."""

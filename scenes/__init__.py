@@ -1,1 +1,1 @@
-"""Cenas jogáveis e telas da interface do jogo."""
+"""Módulo responsável pelas cenas e telas do jogo."""

@@ -1,1 +1,1 @@
-"""Módulos centrais de regras e gerenciamento do jogo."""
+"""Módulo principal com a lógica e regras de negócio do jogo."""
