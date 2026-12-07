@@ -1,1 +1,1 @@
-"""Pacote raiz dos testes automatizados do projeto."""
+"""Pacote de testes automatizados do projeto."""

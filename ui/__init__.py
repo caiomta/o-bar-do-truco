@@ -1,1 +1,1 @@
-"""Componentes de interface gráfica do jogo."""
+"""Módulo com os componentes de interface gráfica do usuário."""

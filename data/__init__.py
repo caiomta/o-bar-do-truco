@@ -1,1 +1,1 @@
-"""Estruturas e definições de dados do jogo."""
+"""Módulo com os dados e definições de entidades do jogo."""

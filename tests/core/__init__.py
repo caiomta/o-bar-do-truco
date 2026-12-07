@@ -1,1 +1,1 @@
-"""Pacote de testes dos módulos centrais do jogo."""
+"""Testes unitários dos módulos centrais do jogo."""
