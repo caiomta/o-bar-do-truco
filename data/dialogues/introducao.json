@@ -1,0 +1,15 @@
+######## id_cena": "introducao" vai identificar o roteiro como a cena da introdução
+
+############ "proxima_acao": "mesa_1" indica pra onde o jogo vai seguir depois da última fala
+No pt, aparece na mensagem “Próxima cena: mesa_1”.
+
+###### - "falas": [...] guarda a lista das falas. A ordem na lista vai ser a ordem em que elas aparecem na tela.
+Cada fala é tipo um objeto entre chaves
+
+{"id_cena": "introducao", "proxima_acao": "mesa_1","falas": 
+[
+    {"personagem": "Dono do bar", "retrato": null, "texto": "Você ficou me devendo cinco mil reais.", "expressao": "serio"},
+    {"personagem": "Jogador", "retrato": null, "texto": "Cinco mil? E se eu pagar jogando truco?", "expressao": "surpreso"},
+    {"personagem": "Dono do bar", "retrato": null, "texto": "Então sente na primeira mesa. Quero ver o que você sabe fazer.",
+    "expressao": "sorrindo"}
+  ]}
