@@ -20,15 +20,15 @@ from core.setting import (
 # estratégia escolhida: mapa via matriz/grid (20x11 tiles de 64px)
 BAR_LAYOUT = [
     'WWWWWWWWWWWWWWWWWWWW',
-    'W..BBBBBBBB........W',  # B = Balcão
-    'W..................W',
-    'W..1.......2.......W',  # 1, 2, 3 = Mesas de Truco
-    'W..................W',
+    'W..BBBBBBBB...W....W',  # B = Balcão | Área direita reservada ao Boss
+    'W.............W....W',
+    'W..1.......2..W..O.W',  # 1, 2, 3 = Mesas livres | O = Sr. Ovudo (Boss)
+    'W.............W....W',
     'W........P.........W',  # P = Gartô Baleno (Player)
     'W..................W',
-    'W..3.......O.......W',  # O = Sr. Ovudo Dumpty (Boss)
-    'W..................W',
-    'W......N...........W',  # N = NPC bêbado
+    'W..3..........W....W',
+    'W.............W....W',
+    'W......N......W....W',  # N = NPC bêbado
     'WWWWWWWWWWWWWWWWWWWW',
 ]
 
@@ -269,6 +269,13 @@ class BarMapScene(Scene):
             key=lambda obj: (obj.rect.centerx - px) ** 2 + (obj.rect.centery - py) ** 2,
         )
 
+    def _get_hovered_interactable(self) -> Interactable | None:
+        mouse_pos = pygame.mouse.get_pos()
+        for obj in self.interactables:
+            if isinstance(obj, Interactable) and obj.rect.collidepoint(mouse_pos):
+                return obj
+        return None
+
     def _check_interaction(self) -> None:
         nearby = self._get_nearby_interactable()
         if nearby is not None:
@@ -299,15 +306,20 @@ class BarMapScene(Scene):
         surface.fill(COLOR_FLOOR)
         self.all_sprites.draw(surface)
 
-        # desenha rótulos sobre os objetos interativos
+        nearby = self._get_nearby_interactable()
+        hovered = self._get_hovered_interactable()
+        highlighted = nearby if nearby is not None else hovered
+
+        # desenha rótulos e contorno de destaque nos objetos interativos
         for obj in self.interactables:
             if isinstance(obj, Interactable):
+                if obj is highlighted:
+                    pygame.draw.rect(surface, (255, 255, 0), obj.rect.inflate(6, 6), 3)
                 label = self.font.render(obj.event_id, True, (255, 255, 255))
                 label_rect = label.get_rect(center=(obj.rect.centerx, obj.rect.top - 12))
                 surface.blit(label, label_rect)
 
-        # mostra aviso na tela quando o Gartô está perto de algo interativo
-        nearby = self._get_nearby_interactable()
+        # mostra aviso na tela ao se aproximar ou apontar o mouse para um interativo
         if nearby is not None:
             prompt = self.font.render(
                 f'Pressione [E] para interagir ({nearby.event_id})',
@@ -315,3 +327,10 @@ class BarMapScene(Scene):
                 (255, 255, 0),
             )
             surface.blit(prompt, (20, 688))
+        elif hovered is not None:
+            hint = self.font.render(
+                f'Aproxime-se e pressione [E] para interagir ({hovered.event_id})',
+                True,
+                (255, 255, 0),
+            )
+            surface.blit(hint, (20, 688))
