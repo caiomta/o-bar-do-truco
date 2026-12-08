@@ -1,0 +1,11 @@
+##### boss de boa#######
+
+
+{"falas": [{"personagem": "Dono do bar", "texto": "Três vitórias. Agora pode sentar, Gartô. Os cinco mil tão na última página do caderno."},
+    {"personagem": "Gartô Baleno", "texto": "Eu lembro do combinado. Pode distribuir."}], "proxima_cena": "boss"}
+
+
+####### boss deu blok######
+
+{"falas": [{"personagem": "Dono do bar", "texto": "Por enquanto, a cadeira fica vazia. Volte quando vencer as três mesas preliminares."},
+    {"personagem": "Gartô Baleno", "texto": "Certo. Vou terminar as partidas no salão."}],"proxima_cena": "salao"}

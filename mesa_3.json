@@ -1,0 +1,16 @@
+######## mesa 3 início
+
+{"falas": [{"personagem": "Jogador do fundo", "texto": "Duas vitórias, Gartô. Teu lugar na final ainda depende desta mesa."},
+    {"personagem": "Gartô Baleno", "texto": "Pode dar as cartas. Eu cheguei até aqui pra jogar."}],"proxima_cena": "mesa_3"}
+
+
+###### mesa 3 venceu
+
+{"falas": [{"personagem": "Jogador do fundo", "texto": "Ganhou. O dono tá esperando perto do balcão."},
+    {"personagem": "Gartô Baleno", "texto": "Vou falar com ele. Quero acabar com essa conta hoje."}], "proxima_cena": "salao"}
+
+
+###### mesa 3 perdeu
+
+{"falas": [{"personagem": "Jogador do fundo", "texto": "Ainda não, Gartô. Se quiser a final, vai ter que me vencer."},
+    {"personagem": "Gartô Baleno", "texto": "Vou voltar pro salão e pensar na próxima."}],"proxima_cena": "salao"}

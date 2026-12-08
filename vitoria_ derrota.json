@@ -1,0 +1,19 @@
+##### ficou de boa #######
+
+
+{"falas": [{"personagem": "Dono do bar", "texto": "Acabou. Você venceu. Deixa eu riscar esses cinco mil do caderno."},
+    {"personagem": "Gartô Baleno", "texto": "Obrigado. Eu devia ter contado em casa antes de deixar a conta chegar nisso."},
+    {"personagem": "Esposa de Gartô", "texto": "A dívida acabou. Sobre o resto, a gente conversa em casa."},
+    {"personagem": "Gartô Baleno", "texto": "Vamos. No caminho eu te conto desde a primeira vez que pedi pra anotar."}],"proxima_cena": "menu"}
+
+
+
+
+####### se fodeu ######
+
+{"falas": [{"personagem": "Dono do bar", "texto": "Essa partida é minha. A dívida continua em cinco mil."},
+    {"personagem": "Esposa de Gartô", "texto": "Eu te perguntei várias vezes sobre essa conta. Hoje precisei vir até aqui pra ouvir o valor."},
+    {"personagem": "Gartô Baleno", "texto": "Eu posso dar um jeito. Me dá mais um tempo."},
+    {"personagem": "Esposa de Gartô", "texto": "Eu passei meses te dando tempo. Hoje eu parei de acreditar que você vai me contar a verdade. Eu vou embora."},
+    {"personagem": "Gartô Baleno", "texto": "Espera..."},
+    {"personagem": "Narrador", "texto": "Gartô ficou à mesa. Do lado de fora, os passos dela sumiram antes que ele se levantasse."}], "proxima_cena": "menu"}

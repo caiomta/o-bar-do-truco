@@ -1,0 +1,17 @@
+##### mesa 2 início 
+
+{"falas": [{"personagem": "Jogadora do balcão", "texto": "Vi a primeira partida. Pode guardar esse blefe porque eu pago pra ver."},
+    {"personagem": "Gartô Baleno", "texto": "Então vou ter que jogar de verdade."}],"proxima_cena": "mesa_2"}
+
+
+###### mesa 2 venceu 
+
+{"falas": [{"personagem": "Jogadora do balcão", "texto": "Paguei pra ver e vi. Essa mesa é sua."},
+    {"personagem": "Gartô Baleno", "texto": "Agora só falta a mesa do fundo."}],"proxima_cena": "salao"}
+
+
+
+###### mesa 2 perdeu
+
+{"falas": [{"personagem": "Jogadora do balcão",  "texto": "Eu disse que ia pagar pra ver. Quer outra mão?"},
+    {"personagem": "Gartô Baleno", "texto": "Vou voltar pro salão e pensar na próxima."}], "proxima_cena": "salao"}

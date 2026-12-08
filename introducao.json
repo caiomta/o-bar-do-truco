@@ -1,0 +1,7 @@
+{"falas": [{"personagem": "Esposa de Gartô", "texto": "Gartô, você disse que tinha vindo aqui pra acertar a conta."},
+    {"personagem": "Dono do bar", "texto": "Cinco mil reais, Gartô. Tá tudo anotado atrás do balcão."},
+    {"personagem": "Gartô Baleno", "texto": "Eu sei quanto devo. Só não tenho como pagar hoje."},
+    {"personagem": "Dono do bar", "texto": "Então escuta a proposta. Vença as três mesas do salão e depois me enfrente no truco."},
+    {"personagem": "Dono do bar", "texto": "Se me vencer, eu risco a dívida do caderno. Se perder, a conta continua aberta."},
+    {"personagem": "Esposa de Gartô", "texto": "Eu vim porque você prometeu resolver isso. Olha bem o que vai fazer."},
+    {"personagem": "Gartô Baleno", "texto": "Tá certo. Qual é a primeira mesa?"}],"proxima_cena": "salao"}

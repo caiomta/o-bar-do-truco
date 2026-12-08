@@ -1,0 +1,16 @@
+###### mesa 1 início
+
+{"falas": [{"personagem": "Jogador da janela","texto": "Senta aí, Gartô. Quero ver se você ainda sabe esperar a carta certa."},
+    {"personagem": "Gartô Baleno","texto": "Hoje eu tô precisando lembrar."}],"proxima_cena": "mesa_1"}
+
+
+###### mesa 1 venceu
+
+{"falas": [{"personagem": "Jogador da janela", "texto": "Guardou a melhor carta até o fim, hein?"},
+    {"personagem": "Gartô Baleno","texto": "Uma mesa. Ainda faltam duas."}],"proxima_cena": "salao"}
+
+
+##### mesa 1 perdeu 
+
+{"falas": [{"personagem": "Jogador da janela","texto": "Você pediu truco cedo demais. Respira e tenta de novo."},
+    {"personagem": "Gartô Baleno","texto": "Vou voltar pro salão e pensar na próxima."}],"proxima_cena": "salao"}
