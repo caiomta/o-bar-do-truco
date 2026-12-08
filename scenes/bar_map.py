@@ -24,7 +24,7 @@ BAR_LAYOUT = [
     'W.............W....W',
     'W..1.......2..W..O.W',  # 1, 2, 3 = Mesas livres | O = Sr. Ovudo (Boss)
     'W.............W....W',
-    'W........P.........W',  # P = Gartô Baleno (Player)
+    'W........P.........W',  # P = Bartô (Player)
     'W..................W',
     'W..3..........W....W',
     'W.............W....W',
@@ -112,7 +112,7 @@ class Interactable(Obstacle):
 
 
 class Player(pygame.sprite.Sprite):
-    """Protagonista Gartô Baleno com movimentação WASD/Setas e colisão."""
+    """Protagonista Bartô Galeno com movimentação WASD/Setas e colisão."""
 
     def __init__(self, x: int, y: int) -> None:
         """Inicializa o protagonista na posição inicial do mapa.
