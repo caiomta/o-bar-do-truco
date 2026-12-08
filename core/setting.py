@@ -18,4 +18,4 @@ COLOR_COUNTER = (139, 69, 19)  # Balcão
 COLOR_TABLE = (34, 139, 34)  # Mesas de truco
 COLOR_BOSS = (255, 215, 0)  # Sr. Ovudo Dumpty
 COLOR_NPC = (180, 100, 200)  # NPCs bêbados
-COLOR_PLAYER = (50, 150, 255)  # Gartô Baleno
+COLOR_PLAYER = (50, 150, 255)  # Bartô Galeno
