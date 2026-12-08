@@ -172,9 +172,7 @@ class TrucoBotPolicy:
         if winning_teams == {player.team}:
             return weakest_idx
 
-        beating_indices = [
-            idx for idx, value in enumerate(strengths) if value > max_table_strength
-        ]
+        beating_indices = [idx for idx, value in enumerate(strengths) if value > max_table_strength]
         if beating_indices:
             return min(beating_indices, key=lambda idx: strengths[idx])
         return weakest_idx
