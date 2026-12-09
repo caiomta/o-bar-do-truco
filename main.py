@@ -10,6 +10,7 @@ from scenes.bar_map import BarMapScene
 from scenes.dialogue import DialogueScene
 from scenes.manager import SceneManager, SceneState
 from scenes.placeholders import PlaceholderScene
+from scenes.truco_match import TrucoScene
 
 
 def _build_scene_manager(game_state: GameState) -> SceneManager:
@@ -32,10 +33,7 @@ def _build_scene_manager(game_state: GameState) -> SceneManager:
     )
     manager.register(SceneState.BAR_MAP, BarMapScene)
     manager.register(SceneState.CUTSCENE, DialogueScene)
-    manager.register(
-        SceneState.TRUCO,
-        lambda m: PlaceholderScene(m, title='Mesa de Truco 2v2 (Placeholder)'),
-    )
+    manager.register(SceneState.TRUCO, TrucoScene)
     manager.register(
         SceneState.INVENTORY,
         lambda m: PlaceholderScene(m, title='Inventário (Placeholder)'),
