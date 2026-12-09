@@ -1,6 +1,7 @@
-"""API pública de contratos, regras, motor real e mocks do Truco Paulista 2v2."""
+"""API pública de contratos, regras e motor do Truco Paulista 2v2."""
 
 from core.truco.betting import BetManager
+from core.truco.bot_policy import TrucoBotPolicy
 from core.truco.bots import (
     BotActionType,
     BotDecision,
@@ -12,7 +13,6 @@ from core.truco.bots import (
 from core.truco.cards import Card, CardRank, CardSuit, Deck
 from core.truco.deck import PaulistaDeck
 from core.truco.engine import TrucoEngine
-from core.truco.mock_engine import MockBotPolicy, MockDeck, MockTrucoEngine
 from core.truco.paulista_engine import PaulistaTrucoEngine
 from core.truco.rules import (
     MANILHA_BASE_STRENGTH,
@@ -59,9 +59,6 @@ __all__ = [
     'MANILHA_BASE_STRENGTH',
     'MatchPhase',
     'MatchState',
-    'MockBotPolicy',
-    'MockDeck',
-    'MockTrucoEngine',
     'PartnerSignal',
     'PaulistaDeck',
     'PaulistaTrucoEngine',
@@ -74,6 +71,7 @@ __all__ = [
     'TeamId',
     'TeamScores',
     'TrickOutcome',
+    'TrucoBotPolicy',
     'TrucoEngine',
     'TrucoResponse',
     'WINNING_SCORE',

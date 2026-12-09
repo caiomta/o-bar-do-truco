@@ -11,7 +11,7 @@ Exemplo:
 
     assets = AssetLoader()
     mesa = assets.sprite('table')
-    retrato = assets.portrait('barto', 'preocupado')
+    retrato = assets.portrait('garto', 'preocupado')
     carta = assets.card(Card(CardRank.SEVEN, CardSuit.HEARTS), manilha=True)
 """
 
@@ -159,7 +159,7 @@ class AssetLoader:
         return self._available[key]
 
     def sprite(self, name: str, size: Size | None = None) -> pygame.Surface:
-        """Tile ou personagem do mapa (ex.: `'floor'`, `'table'`, `'barto'`).
+        """Tile ou personagem do mapa (ex.: `'floor'`, `'table'`, `'garto'`).
 
         Args:
             name: Nome do sprite.

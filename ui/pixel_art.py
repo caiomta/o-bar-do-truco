@@ -195,7 +195,7 @@ _VIP_ROPE: Grid = [
 
 # --- Personagens no mapa (16x16) ---------------------------------------------
 
-_BARTO: Grid = [
+_GARTO: Grid = [
     '....nnnnnnnn....',
     '...nnAnnnnAnn...',
     '..nnnnnnnnnnnn..',
@@ -259,7 +259,7 @@ SPRITES: dict[str, Callable[[], Grid]] = {
     'table': lambda: _TABLE,
     'vip_carpet': lambda: _VIP_CARPET,
     'vip_rope': lambda: _VIP_ROPE,
-    'barto': lambda: _BARTO,
+    'garto': lambda: _GARTO,
     'npc_bebado': lambda: _NPC_BEBADO,
     'ovudo': lambda: _OVUDO,
 }
@@ -267,7 +267,7 @@ SPRITES: dict[str, Callable[[], Grid]] = {
 # --- Retratos (20x20) -----------------------------------------------------------
 # Cada retrato tem uma base e, por expressão, as linhas do rosto que mudam.
 
-_BARTO_PORTRAIT: Grid = [
+_GARTO_PORTRAIT: Grid = [
     '.....nnnnnnnnnn.....',
     '...nnnAnnnnnnAnnn...',
     '..nnAnnnnnnnnnnAnn..',
@@ -570,7 +570,7 @@ _DEADPINGA_PORTRAIT: Grid = [
 ]
 
 PORTRAIT_EXPRESSIONS: dict[str, dict[str, dict[int, str]]] = {
-    'barto': {
+    'garto': {
         'preocupado': {
             5: '.nnAsssssssssssqAnn.',
             6: '.nnnssshhsshhsssnnn.',
@@ -595,7 +595,7 @@ PORTRAIT_EXPRESSIONS: dict[str, dict[str, dict[int, str]]] = {
 }
 
 PORTRAITS: dict[str, Grid] = {
-    'barto': _BARTO_PORTRAIT,
+    'garto': _GARTO_PORTRAIT,
     'ovudo': _OVUDO_PORTRAIT,
     'tsuneide': _TSUNEIDE_PORTRAIT,
     'seu_madrugada': _SEU_MADRUGADA_PORTRAIT,
@@ -853,7 +853,7 @@ def portrait(name: str, expression: str | None = None) -> pygame.Surface | None:
     """Desenha o retrato 180x180 de um personagem, com a expressão pedida.
 
     Args:
-        name: Nome do retrato (ex.: `'barto'`).
+        name: Nome do retrato (ex.: `'garto'`).
         expression: Expressão (ex.: `'preocupado'`); desconhecida ou `None` usa a base.
 
     Returns:

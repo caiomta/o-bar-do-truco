@@ -2,8 +2,9 @@
 
 from dataclasses import replace
 
+from core.inventory import EffectContext, EffectResult
 from core.truco.betting import BetManager
-from core.truco.bots import BotRole, BotState, PartnerSignal
+from core.truco.bots import BotRole, PartnerSignal
 from core.truco.cards import Card, CardRank, Deck
 from core.truco.deck import PaulistaDeck
 from core.truco.rules import (
@@ -20,68 +21,23 @@ from core.truco.states import (
     PlayedCard,
     PlayerState,
     RoundState,
-    SeatPosition,
     TeamId,
     TeamScores,
     TrucoResponse,
 )
+from data.items import EffectType
+from data.tables import build_table_players
 
 _REVEAL_ITEM_IDS: frozenset[str] = frozenset(
-    {'reveal_card', 'revelar_carta', 'oculos_nerd', 'baralho_marcado'}
+    {'xray_glasses', 'reveal_card', 'revelar_carta', 'oculos_nerd', 'baralho_marcado'}
 )
+_CANCEL_TRUCO_ITEM_IDS: frozenset[str] = frozenset({'house_cachaca', 'cancel_truco'})
+_SWAP_VIRA_ITEM_IDS: frozenset[str] = frozenset({'marked_deck', 'swap_vira'})
 
 
 def _build_default_players() -> tuple[PlayerState, ...]:
-    """Cria os quatro jogadores padrão da mesa 2v2 em sentido anti-horário."""
-    return (
-        PlayerState(
-            player_id='barto',
-            name='Bartô',
-            team=TeamId.TEAM_A,
-            seat=SeatPosition.BOTTOM,
-            is_human=True,
-            bot_state=None,
-        ),
-        PlayerState(
-            player_id='rival_1',
-            name='Zé da Mesa',
-            team=TeamId.TEAM_B,
-            seat=SeatPosition.RIGHT,
-            is_human=False,
-            bot_state=BotState(
-                player_id='rival_1',
-                role=BotRole.OPPONENT,
-                bluff_tendency=0.35,
-                speech_pool=('Truco, marreco!', 'Quero ver cobrir essa!'),
-            ),
-        ),
-        PlayerState(
-            player_id='partner',
-            name='Parceiro',
-            team=TeamId.TEAM_A,
-            seat=SeatPosition.TOP,
-            is_human=False,
-            bot_state=BotState(
-                player_id='partner',
-                role=BotRole.PARTNER,
-                bluff_tendency=0.15,
-                speech_pool=('Confia no parceiro!', 'Deixa comigo!'),
-            ),
-        ),
-        PlayerState(
-            player_id='rival_2',
-            name='Chico Blefe',
-            team=TeamId.TEAM_B,
-            seat=SeatPosition.LEFT,
-            is_human=False,
-            bot_state=BotState(
-                player_id='rival_2',
-                role=BotRole.OPPONENT,
-                bluff_tendency=0.6,
-                speech_pool=('Essa rodada já é nossa!', 'Pode mandar que eu aceito!'),
-            ),
-        ),
-    )
+    """Cria os quatro jogadores padrão da mesa 2v2 a partir de `data.tables`."""
+    return build_table_players('mesa_1')
 
 
 def _validate_players(players: tuple[PlayerState, ...]) -> None:
@@ -496,6 +452,131 @@ class PaulistaTrucoEngine:
         )
         return self._state
 
+    def reveal_card(self, context: EffectContext) -> EffectResult:
+        """Revela uma carta da mão de um adversário na rodada atual.
+
+        Args:
+            context: Contexto opcional com `target_player_id` e `target_card_index`.
+
+        Returns:
+            `EffectResult` indicando sucesso ou falha e os dados da carta revelada.
+        """
+        target, error_msg = self._resolve_reveal_target(context)
+        if target is None:
+            return EffectResult(
+                success=False,
+                effect_type=EffectType.REVEAL_CARD,
+                message=error_msg,
+            )
+
+        raw_index = context.get('target_card_index')
+        if raw_index is None:
+            card_index = 0
+        elif isinstance(raw_index, int) and not isinstance(raw_index, bool):
+            card_index = raw_index
+        else:
+            return EffectResult(
+                success=False,
+                effect_type=EffectType.REVEAL_CARD,
+                message=f'Índice de carta inválido para {target.name}.',
+            )
+
+        if card_index < 0 or card_index >= len(target.hand):
+            return EffectResult(
+                success=False,
+                effect_type=EffectType.REVEAL_CARD,
+                message=f'Índice de carta inválido para {target.name}.',
+            )
+
+        card = target.hand[card_index]
+        revealed = PlayedCard(player_id=target.player_id, card=card)
+        updated_revealed = self._state.round_state.revealed_cards + (revealed,)
+        self._state = replace(
+            self._state,
+            round_state=replace(
+                self._state.round_state,
+                revealed_cards=updated_revealed,
+            ),
+        )
+        return EffectResult(
+            success=True,
+            effect_type=EffectType.REVEAL_CARD,
+            message=f'Carta revelada de {target.name}.',
+            data={'target_player_id': target.player_id, 'card': card},
+        )
+
+    def cancel_truco(self, context: EffectContext) -> EffectResult:
+        """Anula um pedido de aumento de aposta pendente na mão atual.
+
+        Args:
+            context: Dicionário com parâmetros contextuais da ativação.
+
+        Returns:
+            `EffectResult` indicando se o pedido pendente foi anulado.
+        """
+        _ = context
+        bet = self._state.round_state.bet
+        if self._state.phase is not MatchPhase.AWAITING_TRUCO_RESPONSE or not bet.awaiting_response:
+            return EffectResult(
+                success=False,
+                effect_type=EffectType.CANCEL_TRUCO,
+                message='Não há pedido de truco pendente para anular.',
+            )
+
+        restored_bet = self._bet_manager.set_current_value(bet.current_value)
+        self._state = replace(
+            self._state,
+            round_state=replace(self._state.round_state, bet=restored_bet),
+            phase=MatchPhase.PLAYING,
+        )
+        return EffectResult(
+            success=True,
+            effect_type=EffectType.CANCEL_TRUCO,
+            message='Pedido de truco anulado com sucesso.',
+            data={'current_value': restored_bet.current_value},
+        )
+
+    def swap_vira(self, context: EffectContext) -> EffectResult:
+        """Troca a carta vira da mão atual e recalcula a manilha vigente.
+
+        Args:
+            context: Dicionário com parâmetros contextuais da ativação.
+
+        Returns:
+            `EffectResult` com a nova vira e o novo rank da manilha.
+        """
+        _ = context
+        if self._state.phase not in (MatchPhase.PLAYING, MatchPhase.AWAITING_HAND_OF_ELEVEN):
+            return EffectResult(
+                success=False,
+                effect_type=EffectType.SWAP_VIRA,
+                message='Não é possível trocar a vira nesta fase da partida.',
+            )
+
+        try:
+            new_vira, new_manilha_rank = self.draw_vira()
+        except ValueError:
+            return EffectResult(
+                success=False,
+                effect_type=EffectType.SWAP_VIRA,
+                message='Não há cartas suficientes no baralho para trocar a vira.',
+            )
+
+        self._state = replace(
+            self._state,
+            round_state=replace(
+                self._state.round_state,
+                vira=new_vira,
+                manilha_rank=new_manilha_rank,
+            ),
+        )
+        return EffectResult(
+            success=True,
+            effect_type=EffectType.SWAP_VIRA,
+            message='Carta vira trocada com sucesso.',
+            data={'vira': new_vira, 'manilha_rank': new_manilha_rank},
+        )
+
     def apply_item(self, item_id: str, context: ItemEffectContext) -> ItemEffectResult:
         """Aplica o efeito de um item especial no estado atual da partida.
 
@@ -507,39 +588,32 @@ class PaulistaTrucoEngine:
             Resultado estruturado indicando se o efeito foi aplicado.
 
         Raises:
-            ValueError: Se ``item_id`` estiver vazio ou ``context.player_id``
+            ValueError: Se `item_id` estiver vazio ou `context.player_id`
                 não existir na mesa.
         """
         if not item_id.strip():
             raise ValueError('item_id cannot be empty.')
         self._state.get_player(context.player_id)
 
-        if item_id in _REVEAL_ITEM_IDS and context.target_player_id is not None:
-            target = self._state.get_player(context.target_player_id)
-            card_index = 0 if context.target_card_index is None else context.target_card_index
-            if card_index < 0 or card_index >= len(target.hand):
-                return ItemEffectResult(
-                    applied=False,
-                    item_id=item_id,
-                    message=f'Índice de carta inválido para {target.name}.',
-                )
+        hook_context: EffectContext = {'player_id': context.player_id}
+        if context.target_player_id is not None:
+            hook_context['target_player_id'] = context.target_player_id
+        if context.target_card_index is not None:
+            hook_context['target_card_index'] = context.target_card_index
 
-            revealed = PlayedCard(
-                player_id=target.player_id,
-                card=target.hand[card_index],
-            )
-            updated_revealed = self._state.round_state.revealed_cards + (revealed,)
-            self._state = replace(
-                self._state,
-                round_state=replace(
-                    self._state.round_state,
-                    revealed_cards=updated_revealed,
-                ),
-            )
+        result: EffectResult | None = None
+        if item_id in _REVEAL_ITEM_IDS:
+            result = self.reveal_card(hook_context)
+        elif item_id in _CANCEL_TRUCO_ITEM_IDS:
+            result = self.cancel_truco(hook_context)
+        elif item_id in _SWAP_VIRA_ITEM_IDS:
+            result = self.swap_vira(hook_context)
+
+        if result is not None:
             return ItemEffectResult(
-                applied=True,
+                applied=result.success,
                 item_id=item_id,
-                message=f'Carta revelada de {target.name}.',
+                message=result.message,
             )
 
         return ItemEffectResult(
@@ -547,6 +621,20 @@ class PaulistaTrucoEngine:
             item_id=item_id,
             message=f'Item {item_id} não possui efeito implementado no motor.',
         )
+
+    def _resolve_reveal_target(self, context: EffectContext) -> tuple[PlayerState | None, str]:
+        """Seleciona o jogador alvo para revelação de carta ou retorna erro."""
+        raw_target_id = context.get('target_player_id')
+        if isinstance(raw_target_id, str) and raw_target_id:
+            try:
+                return (self._state.get_player(raw_target_id), '')
+            except ValueError:
+                return (None, f'Jogador alvo não encontrado: {raw_target_id}.')
+
+        for player in self._state.players:
+            if player.team is TeamId.TEAM_B and player.hand:
+                return (player, '')
+        return (None, 'Nenhum adversário possui cartas para revelar.')
 
     def _player_index(self, player_id: str) -> int:
         """Retorna o índice posicional do jogador na tupla da mesa."""
