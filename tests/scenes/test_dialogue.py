@@ -1,12 +1,24 @@
 import os
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 os.environ.setdefault('SDL_VIDEODRIVER', 'dummy')
 
 import pygame
 
 from core.scene_manager import Scene, SceneContext, SceneManager, SceneState
-from scenes.dialogue import DialogueScene, wrap_text
+from data.dialogues.dialogue_loader import DialogueLine, DialogueScript
+from scenes.dialogue import (
+    DialogueLayout,
+    DialogueScene,
+    speaker_color,
+    speaker_initials,
+    wrap_text,
+)
+
+LAYOUT = DialogueLayout.for_size(1280, 720)
 
 
 class RecorderScene(Scene):
@@ -34,8 +46,8 @@ def key(k: int) -> pygame.event.Event:
     return pygame.event.Event(pygame.KEYDOWN, key=k)
 
 
-def click(button: int = 1) -> pygame.event.Event:
-    return pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=button, pos=(640, 600))
+def click(button: int = 1, pos: tuple[int, int] = (640, 600)) -> pygame.event.Event:
+    return pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=button, pos=pos)
 
 
 class DialogueSceneTests(unittest.TestCase):
@@ -127,3 +139,68 @@ class DialogueSceneTests(unittest.TestCase):
         self.assertGreater(len(lines), 1)
         self.assertTrue(all(font.size(line)[0] <= 300 for line in lines))
         self.assertEqual(' '.join(lines), ' '.join(text.split()))
+
+    def test_escape_skips_to_destination_with_context(self):
+        scene = self.start(next_state=SceneState.TRUCO, next_context={'table_id': 'mesa_2'})
+        scene.handle_events([key(pygame.K_ESCAPE)])
+        self.assertTrue(scene.finished)
+        self.assertEqual(self.manager.current_state, SceneState.TRUCO)
+        truco = self.manager.current_scene
+        assert isinstance(truco, RecorderScene)
+        self.assertEqual(truco.contexts[-1], {'table_id': 'mesa_2'})
+
+    def test_skip_button_click_skips_dialogue(self):
+        scene = self.start()
+        scene.handle_events([click(pos=LAYOUT.skip_button.center)])
+        self.assertTrue(scene.finished)
+        self.assertEqual(self.manager.current_state, SceneState.BAR_MAP)
+
+    def test_advance_button_click_advances(self):
+        scene = self.start()
+        scene.handle_events([click(pos=LAYOUT.advance_button.center)])
+        self.assertEqual(scene.index, 1)
+
+    def test_click_outside_box_and_buttons_is_ignored(self):
+        scene = self.start()
+        scene.handle_events([click(pos=(640, 100))])
+        self.assertEqual(scene.index, 0)
+        self.assertFalse(scene.finished)
+
+    def test_goes_back_when_no_destination_is_defined(self):
+        script = DialogueScript('sem_destino', (DialogueLine('Bartô', 'Opa.'),))
+        self.manager.change_scene(SceneState.BAR_MAP)
+        with mock.patch('scenes.dialogue.load_dialogue', return_value=script):
+            scene = self.start(next_context={'from': 'dialogo'})
+        scene.handle_events([key(pygame.K_SPACE)])
+        self.assertEqual(self.manager.current_state, SceneState.BAR_MAP)
+        bar = self.manager.current_scene
+        assert isinstance(bar, RecorderScene)
+        self.assertEqual(bar.contexts[-1], {'from': 'dialogo'})
+
+    def test_portrait_uses_expression_file_then_base_file_then_placeholder(self):
+        scene = self.start()
+        size = LAYOUT.portrait.size
+        with tempfile.TemporaryDirectory() as folder:
+            red = pygame.Surface((10, 10))
+            red.fill((255, 0, 0))
+            pygame.image.save(red, Path(folder) / 'barto_preocupado.png')
+            blue = pygame.Surface((10, 10))
+            blue.fill((0, 0, 255))
+            pygame.image.save(blue, Path(folder) / 'barto.png')
+            scene.portraits_dir = Path(folder)
+
+            sad = scene._portrait_for(DialogueLine('Bartô', 'a', 'barto', 'preocupado'))
+            happy = scene._portrait_for(DialogueLine('Bartô', 'a', 'barto', 'feliz'))
+            missing = scene._portrait_for(DialogueLine('Ovudo', 'a', 'ovudo', 'serio'))
+
+        self.assertEqual(sad.get_size(), size)
+        self.assertEqual(sad.get_at((5, 5))[:3], (255, 0, 0))
+        self.assertEqual(happy.get_at((5, 5))[:3], (0, 0, 255))
+        self.assertEqual(missing.get_size(), size)
+        self.assertEqual(missing.get_at((2, 2))[:3], speaker_color('Ovudo'))
+
+    def test_speaker_helpers(self):
+        self.assertEqual(speaker_color('Bartô'), speaker_color('Bartô'))
+        self.assertNotEqual(speaker_color('Bartô'), speaker_color('Sr. Ovudo Dumpty'))
+        self.assertEqual(speaker_initials('Sr. Ovudo Dumpty'), 'OD')
+        self.assertEqual(speaker_initials('Bartô'), 'B')
