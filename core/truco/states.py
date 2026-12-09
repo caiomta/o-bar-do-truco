@@ -71,7 +71,7 @@ class TeamScores:
     """Placar geral das duas duplas na partida.
 
     Attributes:
-        team_a: Pontuação atual da dupla A (Bartô e Parceiro).
+        team_a: Pontuação atual da dupla A (Gartô e Parceiro).
         team_b: Pontuação atual da dupla B (Adversários).
     """
 
@@ -272,7 +272,7 @@ class MatchState:
 
     @property
     def human_player(self) -> PlayerState | None:
-        """Retorna o estado do jogador humano (Bartô), caso esteja na mesa."""
+        """Retorna o estado do jogador humano (Gartô), caso esteja na mesa."""
         for player in self.players:
             if player.is_human:
                 return player
