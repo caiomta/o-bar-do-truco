@@ -1,19 +1,31 @@
-"""Cena principal de exploração do Bar do Truco."""
+"""Cena principal de exploração, progressão por moedas e controles do Bar do Truco."""
 
 from __future__ import annotations
 
 import pygame
 
 from core.settings import PLAYER_SPEED, SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE
+from data.items import PRELIMINARY_TABLES
 from scenes.manager import Scene, SceneContext, SceneManager, SceneState
 from ui.assets_loader import AssetLoader
 from ui.theme import (
     COLOR_BOSS,
+    COLOR_BOSS_LOCKED,
     COLOR_COUNTER,
+    COLOR_ERROR,
+    COLOR_HUD_BG,
+    COLOR_HUD_BORDER,
+    COLOR_HUD_BUTTON,
+    COLOR_HUD_BUTTON_HOVER,
     COLOR_NPC,
     COLOR_PLAYER,
+    COLOR_SHADOW,
+    COLOR_SUCCESS,
     COLOR_TABLE,
+    COLOR_TABLE_DEFEATED,
     COLOR_TEXT,
+    COLOR_TEXT_HIGHLIGHT,
+    COLOR_TEXT_MUTED,
     COLOR_TEXT_PROMPT,
     COLOR_WALL,
 )
@@ -34,9 +46,14 @@ BAR_LAYOUT = [
 ]
 
 INTERACTION_MARGIN = 12
+TARGET_REACHED_THRESHOLD = 6.0
+FEEDBACK_DURATION = 2.5
+REQUIRED_BOSS_COINS = len(PRELIMINARY_TABLES)
+
+HUD_BAR_HEIGHT = TILE_SIZE
 
 _COLOR_OUTSIDE_MAP = (20, 16, 14)
-_COLOR_TEXT_SHADOW = (20, 16, 14)
+_STATUS_TINT_ALPHA = 140
 
 # sprite de cada célula do layout (`ui/pixel_art.py` ou `assets/sprites/*.png`)
 _CELL_SPRITES: dict[str, str] = {
@@ -49,6 +66,7 @@ _CELL_SPRITES: dict[str, str] = {
     'N': 'npc_bebado',
     'P': 'garto',
 }
+INVENTORY_BUTTON_RECT = pygame.Rect(SCREEN_WIDTH - 180, 12, 160, 40)
 
 INTERACTION_TARGETS: dict[str, SceneState] = {
     'mesa_1': SceneState.TRUCO,
@@ -65,6 +83,18 @@ INTERACTION_LABELS: dict[str, str] = {
     'boss_ovudo': 'Sr. Ovudo Dumpty',
     'npc_bebado': 'NPC Bêbado',
 }
+
+TABLE_NUMBERS: dict[str, int] = {
+    'mesa_1': 1,
+    'mesa_2': 2,
+    'mesa_3': 3,
+}
+
+COLLECTIBLE_HUD_SPECS: tuple[tuple[str, str], ...] = (
+    ('xray_glasses', 'Óculos (Revelação)'),
+    ('house_cachaca', 'Cachaça (Blefe)'),
+    ('marked_deck', 'Baralho (Vira)'),
+)
 
 _OBSTACLE_COLORS: dict[str, tuple[int, int, int]] = {
     'W': COLOR_WALL,
@@ -131,12 +161,46 @@ class Interactable(Obstacle):
             target_state: Estado de destino no `SceneManager` ao interagir.
         """
         super().__init__(x, y, width, height, color)
+        self.base_color: tuple[int, int, int] = color
+        self._current_color: tuple[int, int, int] = color
         self.event_id: str = event_id
         self.target_state: SceneState = target_state
+        self.sprite_image: pygame.Surface | None = None
+
+    def set_sprite(self, image: pygame.Surface) -> None:
+        """Usa uma arte no lugar do retângulo colorido.
+
+        Args:
+            image: Sprite do objeto, já no tamanho do `rect`.
+        """
+        self.sprite_image = image
+        self.image = image.copy()
+        self._current_color = self.base_color
+
+    def set_color(self, color: tuple[int, int, int]) -> None:
+        """Atualiza a cor do objeto caso ela tenha mudado.
+
+        Com sprite, a cor de status (mesa vencida, Boss trancado) vira uma camada
+        translúcida sobre a arte, para o desenho continuar visível.
+
+        Args:
+            color: Nova cor RGB para o objeto interativo.
+        """
+        if color == self._current_color:
+            return
+        self._current_color = color
+        if self.sprite_image is None:
+            self.image.fill(color)
+            return
+        self.image = self.sprite_image.copy()
+        if color != self.base_color:
+            tint = pygame.Surface(self.image.get_size(), pygame.SRCALPHA)
+            tint.fill((*color, _STATUS_TINT_ALPHA))
+            self.image.blit(tint, (0, 0))
 
 
 class Player(pygame.sprite.Sprite):
-    """Protagonista Gartô Baleno com movimentação WASD/Setas e colisão."""
+    """Protagonista Gartô Baleno com movimentação híbrida (teclado e mouse)."""
 
     def __init__(self, x: int, y: int) -> None:
         """Inicializa o protagonista na posição inicial do mapa.
@@ -151,9 +215,22 @@ class Player(pygame.sprite.Sprite):
         self.rect = self.image.get_rect(center=(x + TILE_SIZE // 2, y + TILE_SIZE // 2))
         self.pos = pygame.math.Vector2(self.rect.topleft)
         self.speed = PLAYER_SPEED
+        self.move_target: pygame.math.Vector2 | None = None
+
+    def set_move_target(self, target: tuple[int, int]) -> None:
+        """Define um destino em pixels para movimentação por clique do mouse.
+
+        Args:
+            target: Coordenadas `(x, y)` do ponto clicado na tela.
+        """
+        self.move_target = pygame.math.Vector2(target)
+
+    def clear_move_target(self) -> None:
+        """Cancela o destino atual de movimentação por mouse."""
+        self.move_target = None
 
     def update(self, dt: float, walls: pygame.sprite.Group) -> None:
-        """Atualiza a movimentação do jogador e resolve colisões.
+        """Atualiza a movimentação do jogador por teclado ou mouse e resolve colisões.
 
         Args:
             dt: Tempo decorrido desde o último frame, em segundos.
@@ -174,15 +251,25 @@ class Player(pygame.sprite.Sprite):
         if keys[pygame.K_d] or keys[pygame.K_RIGHT]:
             direction.x += 1
 
-        # normaliza para evitar andar mais rápido na diagonal
         if direction.length() > 0:
+            self.clear_move_target()
             direction = direction.normalize()
+        elif self.move_target is not None:
+            current_center = pygame.math.Vector2(self.rect.center)
+            delta = self.move_target - current_center
+            if delta.length() <= TARGET_REACHED_THRESHOLD:
+                self.clear_move_target()
+            else:
+                direction = delta.normalize()
 
         # movimentação e colisão no eixo X
+        prev_x = self.rect.x
         self.pos.x += direction.x * self.speed * dt
         self.rect.x = round(self.pos.x)
+        hit_x = False
         for wall in walls:
             if self.rect.colliderect(wall.rect):
+                hit_x = True
                 if direction.x > 0:
                     self.rect.right = wall.rect.left
                 elif direction.x < 0:
@@ -190,22 +277,30 @@ class Player(pygame.sprite.Sprite):
                 self.pos.x = float(self.rect.x)
 
         # movimentação e colisão no eixo Y
+        prev_y = self.rect.y
         self.pos.y += direction.y * self.speed * dt
         self.rect.y = round(self.pos.y)
+        hit_y = False
         for wall in walls:
             if self.rect.colliderect(wall.rect):
+                hit_y = True
                 if direction.y > 0:
                     self.rect.bottom = wall.rect.top
                 elif direction.y < 0:
                     self.rect.top = wall.rect.bottom
                 self.pos.y = float(self.rect.y)
 
+        # cancela destino do mouse se ficou bloqueado por obstáculo
+        if self.move_target is not None and (hit_x or hit_y):
+            if self.rect.x == prev_x and self.rect.y == prev_y:
+                self.clear_move_target()
+
 
 class BarMapScene(Scene):
-    """Cena principal de exploração do Bar do Truco."""
+    """Cena principal de exploração, progressão por moedas e controles do bar."""
 
     def __init__(self, manager: SceneManager) -> None:
-        """Inicializa grupos de sprites, fonte e constrói o layout do bar.
+        """Inicializa grupos de sprites, fontes, HUD e constrói o layout do bar.
 
         Args:
             manager: Instância do `SceneManager` responsável pelas transições.
@@ -218,11 +313,19 @@ class BarMapScene(Scene):
         self.interactables = pygame.sprite.Group()
         self.all_sprites = pygame.sprite.Group()
         self.player: Player | None = None
+        self.pending_interactable: Interactable | None = None
         self.last_context: SceneContext = {}
+        self.feedback_message: str = ''
+        self.feedback_color: tuple[int, int, int] = COLOR_ERROR
+        self.feedback_timer: float = 0.0
+        self.inventory_button_rect: pygame.Rect = INVENTORY_BUTTON_RECT.copy()
         self.font = pygame.font.SysFont('arial', 16, bold=True)
+        self.hud_font = pygame.font.SysFont('arial', 18, bold=True)
+        self.hud_items_font = pygame.font.SysFont('arial', 15, bold=True)
         self.assets = AssetLoader()
         self.floor = self._build_floor()
         self._build_map()
+        self._sync_interactable_visuals()
 
     def _build_floor(self) -> pygame.Surface:
         floor = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
@@ -241,14 +344,13 @@ class BarMapScene(Scene):
         **anchor: tuple[int, int],
     ) -> None:
         label = self.font.render(text, True, color)
-        shadow = self.font.render(text, True, _COLOR_TEXT_SHADOW)
+        shadow = self.font.render(text, True, COLOR_SHADOW)
         rect = label.get_rect(**anchor)
         surface.blit(shadow, rect.move(2, 2))
         surface.blit(label, rect)
 
-    def _apply_sprite(self, sprite: pygame.sprite.Sprite, cell: str) -> None:
-        if sprite.rect is not None:
-            sprite.image = self.assets.sprite(_CELL_SPRITES[cell], sprite.rect.size)
+    def _sprite_for(self, cell: str, size: tuple[int, int]) -> pygame.Surface:
+        return self.assets.sprite(_CELL_SPRITES[cell], size)
 
     def _build_map(self) -> None:
         for row_idx, row in enumerate(BAR_LAYOUT):
@@ -258,7 +360,7 @@ class BarMapScene(Scene):
 
                 if cell in _OBSTACLE_COLORS:
                     obstacle = Obstacle(x, y, TILE_SIZE, TILE_SIZE, _OBSTACLE_COLORS[cell])
-                    self._apply_sprite(obstacle, cell)
+                    obstacle.image = self._sprite_for(cell, obstacle.rect.size)
                     self.walls.add(obstacle)
                     self.all_sprites.add(obstacle)
                 elif cell in _INTERACTABLE_SPECS:
@@ -272,48 +374,133 @@ class BarMapScene(Scene):
                         event_id,
                         INTERACTION_TARGETS[event_id],
                     )
-                    self._apply_sprite(obj, cell)
+                    obj.set_sprite(self._sprite_for(cell, obj.rect.size))
                     self.walls.add(obj)
                     self.interactables.add(obj)
                     self.all_sprites.add(obj)
                 elif cell == 'P':
                     self.player = Player(x, y)
-                    self._apply_sprite(self.player, cell)
+                    self.player.image = self._sprite_for(cell, self.player.rect.size)
                     self.all_sprites.add(self.player)
 
+    def _get_table_number(self, event_id: str) -> int | None:
+        return TABLE_NUMBERS.get(event_id)
+
+    def _is_table_defeated(self, event_id: str) -> bool:
+        table_number = self._get_table_number(event_id)
+        if table_number is None:
+            return False
+        return self.game_state.is_table_defeated(table_number)
+
+    def _sync_interactable_visuals(self) -> None:
+        for obj in self.interactables:
+            if not isinstance(obj, Interactable):
+                continue
+            if self._is_table_defeated(obj.event_id):
+                obj.set_color(COLOR_TABLE_DEFEATED)
+            elif obj.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked:
+                obj.set_color(COLOR_BOSS_LOCKED)
+            else:
+                obj.set_color(obj.base_color)
+
     def on_enter(self, context: SceneContext | None = None) -> None:
-        """Registra o contexto recebido ao entrar na cena do bar.
+        """Registra o contexto recebido e sincroniza vitórias retornadas de mesas.
 
         Args:
             context: Dados opcionais da transição recebidos pelo gerenciador.
         """
         self.last_context = dict(context) if context is not None else {}
+        won = self.last_context.get('won') is True
+        raw_table_id = self.last_context.get('table_id') or self.last_context.get('event_id')
+
+        if won and isinstance(raw_table_id, str):
+            table_number = self._get_table_number(raw_table_id)
+            if table_number is not None and not self.game_state.is_table_defeated(table_number):
+                reward = self.game_state.record_table_victory(table_number)
+                table_label = INTERACTION_LABELS.get(raw_table_id, raw_table_id)
+                reward_suffix = f' (+{reward.name})' if reward is not None else ''
+                self._set_feedback(
+                    f'Vitória na {table_label}! Moedas: '
+                    f'{self.game_state.coins}/{REQUIRED_BOSS_COINS}{reward_suffix}',
+                    is_error=False,
+                )
+            elif raw_table_id == 'boss_ovudo' and not self.game_state.boss_defeated:
+                self.game_state.record_boss_victory()
+                self._set_feedback('Sr. Ovudo Dumpty derrotado!', is_error=False)
+
+        self._sync_interactable_visuals()
 
     def on_exit(self) -> None:
         """Executa limpeza leve ao sair da cena preservando a posição do jogador."""
+        self.pending_interactable = None
+        if self.player is not None:
+            self.player.clear_move_target()
 
     def handle_events(self, events: list[pygame.event.Event]) -> None:
-        """Processa eventos de teclado para interação com objetos.
+        """Processa eventos de teclado (E/Enter/I) e clique do mouse.
 
         Args:
             events: Lista de eventos coletados pelo loop principal do Pygame.
         """
         for event in events:
-            if event.type == pygame.KEYDOWN and event.key == pygame.K_e:
-                self._check_interaction()
+            if event.type == pygame.KEYDOWN:
+                if event.key in {pygame.K_e, pygame.K_RETURN, pygame.K_KP_ENTER}:
+                    self._check_interaction()
+                elif event.key == pygame.K_i:
+                    self._open_inventory()
+            elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                if self.inventory_button_rect.collidepoint(event.pos):
+                    self._open_inventory()
+                elif event.pos[1] >= HUD_BAR_HEIGHT:
+                    self._handle_mouse_click(event.pos)
+
+    def _open_inventory(self) -> None:
+        context: SceneContext = {
+            'source': SceneState.BAR_MAP.value,
+            'coins': self.game_state.coins,
+        }
+        self.manager.change_scene(SceneState.INVENTORY, context=context)
+
+    def _handle_mouse_click(self, mouse_pos: tuple[int, int]) -> None:
+        if self.player is None:
+            return
+
+        clicked_obj = self._get_interactable_at(mouse_pos)
+        if clicked_obj is not None:
+            if self._is_near_interactable(clicked_obj):
+                self.player.clear_move_target()
+                self.pending_interactable = None
+                self._trigger_interaction(clicked_obj)
+            else:
+                self.pending_interactable = clicked_obj
+                self.player.set_move_target(clicked_obj.rect.center)
+        else:
+            self.pending_interactable = None
+            self.player.set_move_target(mouse_pos)
+
+    def _get_interactable_at(self, pos: tuple[int, int]) -> Interactable | None:
+        for obj in self.interactables:
+            if isinstance(obj, Interactable) and obj.rect.collidepoint(pos):
+                return obj
+        return None
+
+    def _is_near_interactable(self, interactable: Interactable) -> bool:
+        if self.player is None:
+            return False
+        interaction_area = self.player.rect.inflate(
+            INTERACTION_MARGIN * 2,
+            INTERACTION_MARGIN * 2,
+        )
+        return interaction_area.colliderect(interactable.rect)
 
     def _get_nearby_interactable(self) -> Interactable | None:
         if self.player is None:
             return None
 
-        interaction_area = self.player.rect.inflate(
-            INTERACTION_MARGIN * 2,
-            INTERACTION_MARGIN * 2,
-        )
         candidates: list[Interactable] = [
             obj
             for obj in self.interactables
-            if isinstance(obj, Interactable) and interaction_area.colliderect(obj.rect)
+            if isinstance(obj, Interactable) and self._is_near_interactable(obj)
         ]
         if not candidates:
             return None
@@ -325,11 +512,12 @@ class BarMapScene(Scene):
         )
 
     def _get_hovered_interactable(self) -> Interactable | None:
-        mouse_pos = pygame.mouse.get_pos()
-        for obj in self.interactables:
-            if isinstance(obj, Interactable) and obj.rect.collidepoint(mouse_pos):
-                return obj
-        return None
+        return self._get_interactable_at(pygame.mouse.get_pos())
+
+    def _set_feedback(self, message: str, *, is_error: bool = True) -> None:
+        self.feedback_message = message
+        self.feedback_color = COLOR_ERROR if is_error else COLOR_SUCCESS
+        self.feedback_timer = FEEDBACK_DURATION
 
     def _check_interaction(self) -> None:
         nearby = self._get_nearby_interactable()
@@ -337,31 +525,115 @@ class BarMapScene(Scene):
             self._trigger_interaction(nearby)
 
     def _trigger_interaction(self, interactable: Interactable) -> None:
+        if self._is_table_defeated(interactable.event_id):
+            table_label = INTERACTION_LABELS.get(interactable.event_id, interactable.event_id)
+            self._set_feedback(f'{table_label} já foi vencida! Escolha outra mesa.', is_error=True)
+            return
+
+        if interactable.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked:
+            self._set_feedback(
+                f'Sr. Ovudo Dumpty bloqueado! Colete {REQUIRED_BOSS_COINS} moedas '
+                f'({self.game_state.coins}/{REQUIRED_BOSS_COINS}).',
+                is_error=True,
+            )
+            return
+
         context: SceneContext = {
             'event_id': interactable.event_id,
             'source': SceneState.BAR_MAP.value,
+            'coins': self.game_state.coins,
+            'defeated_tables': sorted(self.game_state.defeated_tables),
         }
         if interactable.target_state is SceneState.TRUCO:
             context['table_id'] = interactable.event_id
+            table_number = self._get_table_number(interactable.event_id)
+            if table_number is not None:
+                self.game_state.current_table = table_number
+                context['table_number'] = table_number
         elif interactable.target_state is SceneState.CUTSCENE:
             context['dialogue_id'] = 'introducao'
+
         self.manager.change_scene(interactable.target_state, context=context)
 
+    def _format_collectibles_hud(self) -> str:
+        parts: list[str] = []
+        for item_id, label in COLLECTIBLE_HUD_SPECS:
+            count = 1 if self.game_state.inventory.get_item(item_id) is not None else 0
+            parts.append(f'{label}: {count}/1')
+        return ' | '.join(parts)
+
+    def _draw_top_hud(self, surface: pygame.Surface) -> None:
+        hud_bar = pygame.Rect(0, 0, SCREEN_WIDTH, HUD_BAR_HEIGHT)
+        pygame.draw.rect(surface, COLOR_HUD_BG, hud_bar)
+        pygame.draw.line(
+            surface,
+            COLOR_HUD_BORDER,
+            (0, HUD_BAR_HEIGHT - 1),
+            (SCREEN_WIDTH, HUD_BAR_HEIGHT - 1),
+            2,
+        )
+
+        # Progresso de moedas (esquerda)
+        coins_text = f'Moedas: {self.game_state.coins}/{REQUIRED_BOSS_COINS}'
+        if self.game_state.is_boss_unlocked:
+            coins_text += ' (Boss Liberado!)'
+        hud_color = COLOR_TEXT_HIGHLIGHT if self.game_state.is_boss_unlocked else COLOR_TEXT
+        hud_shadow = self.hud_font.render(coins_text, True, COLOR_SHADOW)
+        hud_surface = self.hud_font.render(coins_text, True, hud_color)
+        coins_y = (HUD_BAR_HEIGHT - hud_surface.get_height()) // 2
+        surface.blit(hud_shadow, (22, coins_y + 2))
+        surface.blit(hud_surface, (20, coins_y))
+
+        # Contador de coletáveis por tipo (centro)
+        items_text = self._format_collectibles_hud()
+        items_surface = self.hud_items_font.render(items_text, True, COLOR_TEXT_MUTED)
+        center_area_left = 300
+        center_area_right = self.inventory_button_rect.left - 16
+        items_rect = items_surface.get_rect(
+            center=((center_area_left + center_area_right) // 2, HUD_BAR_HEIGHT // 2),
+        )
+        surface.blit(items_surface, items_rect)
+
+        # Botão clicável [I] Inventário (direita)
+        mouse_pos = pygame.mouse.get_pos()
+        is_btn_hovered = self.inventory_button_rect.collidepoint(mouse_pos)
+        btn_color = COLOR_HUD_BUTTON_HOVER if is_btn_hovered else COLOR_HUD_BUTTON
+        pygame.draw.rect(surface, btn_color, self.inventory_button_rect, border_radius=6)
+        pygame.draw.rect(surface, COLOR_HUD_BORDER, self.inventory_button_rect, 2, border_radius=6)
+        btn_label = self.font.render('[I] Inventário', True, COLOR_TEXT)
+        btn_label_rect = btn_label.get_rect(center=self.inventory_button_rect.center)
+        surface.blit(btn_label, btn_label_rect)
+
     def update(self, dt: float) -> None:
-        """Atualiza o estado da cena a cada frame.
+        """Atualiza movimentação, interação pendente por mouse e temporizadores.
 
         Args:
             dt: Tempo decorrido desde o último frame, em segundos.
         """
+        if self.feedback_timer > 0:
+            self.feedback_timer = max(0.0, self.feedback_timer - dt)
+            if self.feedback_timer == 0.0:
+                self.feedback_message = ''
+
         if self.player is not None:
             self.player.update(dt, self.walls)
 
+            if self.pending_interactable is not None:
+                if self._is_near_interactable(self.pending_interactable):
+                    target = self.pending_interactable
+                    self.pending_interactable = None
+                    self.player.clear_move_target()
+                    self._trigger_interaction(target)
+                elif self.player.move_target is None:
+                    self.pending_interactable = None
+
     def draw(self, surface: pygame.Surface) -> None:
-        """Renderiza o chão, sprites, rótulos e aviso de interação.
+        """Renderiza o bar, HUD de moedas/coletáveis, marcadores de vitória e avisos.
 
         Args:
             surface: Superfície principal onde a cena será desenhada.
         """
+        self._sync_interactable_visuals()
         surface.blit(self.floor, (0, 0))
         self.all_sprites.draw(surface)
 
@@ -369,33 +641,69 @@ class BarMapScene(Scene):
         hovered = self._get_hovered_interactable()
         highlighted = nearby if nearby is not None else hovered
 
-        # desenha rótulos e contorno de destaque nos objetos interativos
+        # desenha marcador de destino do clique do mouse
+        if self.player is not None and self.player.move_target is not None:
+            tx = round(self.player.move_target.x)
+            ty = round(self.player.move_target.y)
+            pygame.draw.circle(surface, COLOR_TEXT, (tx, ty), 6, 2)
+
+        # desenha rótulos, status e contorno de destaque nos objetos interativos
         for obj in self.interactables:
             if isinstance(obj, Interactable):
+                is_boss_locked = (
+                    obj.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked
+                )
+                is_defeated = self._is_table_defeated(obj.event_id)
+
                 if obj is highlighted:
-                    pygame.draw.rect(surface, COLOR_TEXT_PROMPT, obj.rect.inflate(6, 6), 3)
+                    if is_boss_locked:
+                        border_color = COLOR_ERROR
+                    elif is_defeated:
+                        border_color = COLOR_TEXT_MUTED
+                    else:
+                        border_color = COLOR_TEXT_PROMPT
+                    pygame.draw.rect(surface, border_color, obj.rect.inflate(6, 6), 3)
+
                 display_name = INTERACTION_LABELS.get(obj.event_id, obj.event_id)
+                suffix = ' [VENCIDA]' if is_defeated else (' [TRANCADO]' if is_boss_locked else '')
                 self._draw_text(
                     surface,
-                    display_name,
+                    f'{display_name}{suffix}',
                     COLOR_TEXT,
                     center=(obj.rect.centerx, obj.rect.top - 12),
                 )
 
-        # mostra aviso na tela ao se aproximar ou apontar o mouse para um interativo
-        if nearby is not None:
+        self._draw_top_hud(surface)
+
+        # exibe feedback de bloqueio/vitória ou instrução de interação no rodapé
+        if self.feedback_message:
+            self._draw_text(surface, self.feedback_message, self.feedback_color, topleft=(20, 688))
+        elif nearby is not None:
             nearby_name = INTERACTION_LABELS.get(nearby.event_id, nearby.event_id)
-            self._draw_text(
-                surface,
-                f'Pressione [E] para interagir ({nearby_name})',
-                COLOR_TEXT_PROMPT,
-                topleft=(20, 688),
-            )
+            if nearby.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked:
+                prompt_text = (
+                    f'{nearby_name} trancado ({self.game_state.coins}/{REQUIRED_BOSS_COINS} '
+                    'moedas) - Pressione [E/Enter] ou clique'
+                )
+                prompt_color = COLOR_ERROR
+            elif self._is_table_defeated(nearby.event_id):
+                prompt_text = f'{nearby_name} já foi vencida'
+                prompt_color = COLOR_TEXT_MUTED
+            else:
+                prompt_text = f'Pressione [E/Enter] ou clique para interagir ({nearby_name})'
+                prompt_color = COLOR_TEXT_PROMPT
+            self._draw_text(surface, prompt_text, prompt_color, topleft=(20, 688))
         elif hovered is not None:
             hovered_name = INTERACTION_LABELS.get(hovered.event_id, hovered.event_id)
+            if hovered.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked:
+                hint_color = COLOR_ERROR
+            elif self._is_table_defeated(hovered.event_id):
+                hint_color = COLOR_TEXT_MUTED
+            else:
+                hint_color = COLOR_TEXT_PROMPT
             self._draw_text(
                 surface,
-                f'Aproxime-se e pressione [E] para interagir ({hovered_name})',
-                COLOR_TEXT_PROMPT,
+                f'Clique ou aproxime-se e pressione [E/Enter] ({hovered_name})',
+                hint_color,
                 topleft=(20, 688),
             )
