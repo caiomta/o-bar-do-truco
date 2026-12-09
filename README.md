@@ -8,20 +8,55 @@ Jogo 2D desenvolvido em **Python** com **PyGame**, estruturado com base nos prin
 
 ## 🕹️ Instruções para executar
 
+**Requisitos:** Python 3.12 com o módulo `venv` instalado.
+
+- **Linux (Ubuntu / Mint):** o `venv` vem em um pacote separado. Instale com:
+
+  ```bash
+  $ sudo apt install python3.12-venv
+  ```
+
+- **Windows:** instale o Python 3.12 pelo site [python.org](https://www.python.org/downloads/) (o `venv` já vem incluído) e marque a opção **"Add python.exe to PATH"**.
+
+Para conferir a versão: `python3.12 --version` (Linux / macOS) ou `py -3.12 --version` (Windows).
+
 1. Clone o projeto
 
 ```bash
 $ git clone https://github.com/caiomta/o-bar-do-truco.git
 ```
 
-2. Entre na pasta e instale as dependências
+2. Entre na pasta e crie o ambiente virtual (venv) com o Python 3.12
 
 ```bash
 $ cd o-bar-do-truco
+
+# Linux / macOS
+$ python3.12 -m venv .venv
+
+# Windows (PowerShell)
+> py -3.12 -m venv .venv
+```
+
+3. Ative o ambiente virtual
+
+```bash
+# Linux / macOS
+$ source .venv/bin/activate
+
+# Windows (PowerShell)
+> .venv\Scripts\Activate.ps1
+```
+
+Com o ambiente ativo, aparece `(.venv)` no início da linha do terminal. Ative-o sempre que abrir um terminal novo para rodar o jogo.
+
+4. Instale as dependências
+
+```bash
 $ pip install -r requirements.txt
 ```
 
-3. Execute o arquivo principal
+5. Execute o arquivo principal
 
 ```bash
 $ python main.py
