@@ -53,7 +53,6 @@ REQUIRED_BOSS_COINS = len(PRELIMINARY_TABLES)
 HUD_BAR_HEIGHT = TILE_SIZE
 
 _COLOR_OUTSIDE_MAP = (20, 16, 14)
-_STATUS_TINT_ALPHA = 140
 
 # sprite de cada célula do layout (`ui/pixel_art.py` ou `assets/sprites/*.png`)
 _CELL_SPRITES: dict[str, str] = {
@@ -180,8 +179,8 @@ class Interactable(Obstacle):
     def set_color(self, color: tuple[int, int, int]) -> None:
         """Atualiza a cor do objeto caso ela tenha mudado.
 
-        Com sprite, a cor de status (mesa vencida, Boss trancado) vira uma camada
-        translúcida sobre a arte, para o desenho continuar visível.
+        Cor de status (mesa vencida, Boss trancado) pinta o objeto de cor sólida,
+        como na #48; de volta à cor base, a arte (sprite) reaparece.
 
         Args:
             color: Nova cor RGB para o objeto interativo.
@@ -189,14 +188,10 @@ class Interactable(Obstacle):
         if color == self._current_color:
             return
         self._current_color = color
-        if self.sprite_image is None:
+        if self.sprite_image is not None and color == self.base_color:
+            self.image = self.sprite_image.copy()
+        else:
             self.image.fill(color)
-            return
-        self.image = self.sprite_image.copy()
-        if color != self.base_color:
-            tint = pygame.Surface(self.image.get_size(), pygame.SRCALPHA)
-            tint.fill((*color, _STATUS_TINT_ALPHA))
-            self.image.blit(tint, (0, 0))
 
 
 class Player(pygame.sprite.Sprite):
