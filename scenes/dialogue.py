@@ -46,6 +46,8 @@ ADVANCE_KEYS = (pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER)
 def wrap_text(text: str, font: pygame.font.Font, max_width: int) -> list[str]:
     """Quebra `text` em linhas que cabem em `max_width` pixels com a fonte informada.
 
+    Preserva quebras de linha explícitas presentes no roteiro.
+
     Args:
         text: Texto a ser quebrado.
         font: Fonte usada para medir a largura de cada linha.
@@ -55,16 +57,21 @@ def wrap_text(text: str, font: pygame.font.Font, max_width: int) -> list[str]:
         Lista de linhas, na ordem de exibição.
     """
     lines: list[str] = []
-    current = ''
-    for word in text.split():
-        candidate = f'{current} {word}'.strip()
-        if current and font.size(candidate)[0] > max_width:
+    for paragraph in text.splitlines():
+        words = paragraph.split()
+        if not words:
+            lines.append('')
+            continue
+        current = ''
+        for word in words:
+            candidate = f'{current} {word}'.strip()
+            if current and font.size(candidate)[0] > max_width:
+                lines.append(current)
+                current = word
+            else:
+                current = candidate
+        if current:
             lines.append(current)
-            current = word
-        else:
-            current = candidate
-    if current:
-        lines.append(current)
     return lines
 
 

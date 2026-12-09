@@ -130,6 +130,10 @@ def parse_dialogue(data: object, source: str = '<roteiro>') -> DialogueScript:
         raise DialogueFormatError(f'{source}: o roteiro precisa ser um objeto JSON ({{...}}).')
 
     dialogue_id = _required_str(data, 'id_cena', source)
+    if not _VALID_ID.match(dialogue_id):
+        raise DialogueFormatError(
+            f'{source}: "id_cena" inválido: {dialogue_id!r} (use apenas a-z, 0-9 e _).'
+        )
 
     next_key = 'proxima_cena' if 'proxima_cena' in data else 'proxima_acao'
     next_scene = _optional_str(data, next_key, source)
