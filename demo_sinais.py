@@ -4,10 +4,11 @@ from dataclasses import dataclass, replace
 
 import pygame
 
-from core.scene_manager import SceneManager, SceneState
 from core.truco.bots import BotActionType, BotDecision, BotState
 from core.truco.paulista_engine import PaulistaTrucoEngine
 from core.truco.states import MatchState, SeatPosition, TrucoResponse
+from data.tables import build_table_players
+from scenes.manager import SceneManager, SceneState
 from scenes.truco_match import TrucoScene
 
 
@@ -41,10 +42,8 @@ class DemoEngine(PaulistaTrucoEngine):
 def demo_engine() -> PaulistaTrucoEngine:
     """Monta a mesa de exemplo sem alterar os jogadores padrão do projeto."""
     players = []
-    for player in PaulistaTrucoEngine(auto_start=False).get_state().players:
-        if player.is_human:
-            player = replace(player, player_id='garto', name='Gartô')
-        elif bot := player.bot_state:
+    for player in build_table_players():
+        if bot := player.bot_state:
             if player.seat == SeatPosition.LEFT:
                 bot = DemoBot(bot.player_id, bot.role, archetype='CHAOTIC', drunk_level=0.8)
             elif player.seat == SeatPosition.RIGHT:
