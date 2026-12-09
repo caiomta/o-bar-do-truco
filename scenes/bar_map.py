@@ -21,15 +21,15 @@ from ui.theme import (
 # estratégia escolhida: mapa via matriz/grid (20x11 tiles de 64px)
 BAR_LAYOUT = [
     'WWWWWWWWWWWWWWWWWWWW',
-    'W..BBBBBBBB........W',  # B = Balcão
-    'W..................W',
-    'W..1.......2.......W',  # 1, 2, 3 = Mesas de Truco
-    'W..................W',
+    'W..BBBBBBBB...W....W',  # B = Balcão | Área direita reservada ao Boss
+    'W.............W....W',
+    'W..1.......2..W..O.W',  # 1, 2, 3 = Mesas livres | O = Sr. Ovudo Dumpty (Boss)
+    'W.............W....W',
     'W........P.........W',  # P = Gartô Baleno (Player)
     'W..................W',
-    'W..3.......O.......W',  # O = Sr. Ovudo Dumpty (Boss)
-    'W..................W',
-    'W......N...........W',  # N = NPC bêbado
+    'W..3..........W....W',
+    'W.............W....W',
+    'W......N......W....W',  # N = NPC bêbado
     'WWWWWWWWWWWWWWWWWWWW',
 ]
 
@@ -41,6 +41,14 @@ INTERACTION_TARGETS: dict[str, SceneState] = {
     'mesa_3': SceneState.TRUCO,
     'boss_ovudo': SceneState.TRUCO,
     'npc_bebado': SceneState.CUTSCENE,
+}
+
+INTERACTION_LABELS: dict[str, str] = {
+    'mesa_1': 'Mesa 1',
+    'mesa_2': 'Mesa 2',
+    'mesa_3': 'Mesa 3',
+    'boss_ovudo': 'Sr. Ovudo Dumpty',
+    'npc_bebado': 'NPC Bêbado',
 }
 
 _OBSTACLE_COLORS: dict[str, tuple[int, int, int]] = {
@@ -270,6 +278,13 @@ class BarMapScene(Scene):
             key=lambda obj: (obj.rect.centerx - px) ** 2 + (obj.rect.centery - py) ** 2,
         )
 
+    def _get_hovered_interactable(self) -> Interactable | None:
+        mouse_pos = pygame.mouse.get_pos()
+        for obj in self.interactables:
+            if isinstance(obj, Interactable) and obj.rect.collidepoint(mouse_pos):
+                return obj
+        return None
+
     def _check_interaction(self) -> None:
         nearby = self._get_nearby_interactable()
         if nearby is not None:
@@ -280,7 +295,9 @@ class BarMapScene(Scene):
             'event_id': interactable.event_id,
             'source': SceneState.BAR_MAP.value,
         }
-        if interactable.target_state is SceneState.CUTSCENE:
+        if interactable.target_state is SceneState.TRUCO:
+            context['table_id'] = interactable.event_id
+        elif interactable.target_state is SceneState.CUTSCENE:
             context['dialogue_id'] = 'introducao'
         self.manager.change_scene(interactable.target_state, context=context)
 
@@ -302,19 +319,34 @@ class BarMapScene(Scene):
         surface.fill(COLOR_FLOOR)
         self.all_sprites.draw(surface)
 
-        # desenha rótulos sobre os objetos interativos
+        nearby = self._get_nearby_interactable()
+        hovered = self._get_hovered_interactable()
+        highlighted = nearby if nearby is not None else hovered
+
+        # desenha rótulos e contorno de destaque nos objetos interativos
         for obj in self.interactables:
             if isinstance(obj, Interactable):
-                label = self.font.render(obj.event_id, True, COLOR_TEXT)
+                if obj is highlighted:
+                    pygame.draw.rect(surface, COLOR_TEXT_PROMPT, obj.rect.inflate(6, 6), 3)
+                display_name = INTERACTION_LABELS.get(obj.event_id, obj.event_id)
+                label = self.font.render(display_name, True, COLOR_TEXT)
                 label_rect = label.get_rect(center=(obj.rect.centerx, obj.rect.top - 12))
                 surface.blit(label, label_rect)
 
-        # mostra aviso na tela quando o Gartô está perto de algo interativo
-        nearby = self._get_nearby_interactable()
+        # mostra aviso na tela ao se aproximar ou apontar o mouse para um interativo
         if nearby is not None:
+            nearby_name = INTERACTION_LABELS.get(nearby.event_id, nearby.event_id)
             prompt = self.font.render(
-                f'Pressione [E] para interagir ({nearby.event_id})',
+                f'Pressione [E] para interagir ({nearby_name})',
                 True,
                 COLOR_TEXT_PROMPT,
             )
             surface.blit(prompt, (20, 688))
+        elif hovered is not None:
+            hovered_name = INTERACTION_LABELS.get(hovered.event_id, hovered.event_id)
+            hint = self.font.render(
+                f'Aproxime-se e pressione [E] para interagir ({hovered_name})',
+                True,
+                COLOR_TEXT_PROMPT,
+            )
+            surface.blit(hint, (20, 688))
