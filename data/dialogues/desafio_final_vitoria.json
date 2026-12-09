@@ -1,12 +1,18 @@
 {
   "id_cena": "desafio_final_vitoria",
-  "proxima_cena": "bar_map",
+  "proxima_cena": "victory",
   "falas": [
     {
       "personagem": "Sr. Ovudo Dumpty",
       "retrato": "ovudo",
       "expressao": "serio",
       "texto": "Impossível… a comanda… rasgada."
+    },
+    {
+      "personagem": "Sr. Ovudo Dumpty",
+      "retrato": "ovudo",
+      "expressao": "serio",
+      "texto": "Palavra é palavra. Na frente de todo mundo: cinco mil reais, rasgados."
     },
     {
       "personagem": "Deadpinga",
@@ -22,7 +28,11 @@
       "personagem": "Gartô",
       "retrato": "garto",
       "expressao": "determinado",
-      "texto": "Comanda zerada! A saideira hoje é por minha conta. Pagando!"
+      "texto": "Sem dívida e sem mentira. Agora eu posso olhar pra ela de cabeça erguida."
+    },
+    {
+      "personagem": "Narrador",
+      "texto": "Gartô saiu do Bar do Truco sem dever um centavo, pronto para reatar com a esposa de forma honesta e começar de novo."
     }
   ]
 }

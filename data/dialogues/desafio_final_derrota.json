@@ -1,6 +1,6 @@
 {
   "id_cena": "desafio_final_derrota",
-  "proxima_cena": "bar_map",
+  "proxima_cena": "defeat",
   "falas": [
     {
       "personagem": "Sr. Ovudo Dumpty",
@@ -19,10 +19,34 @@
       "texto": "Vai pro backlog. Próxima sprint a gente vira."
     },
     {
+      "personagem": "Sr. Ovudo Dumpty",
+      "retrato": "ovudo",
+      "expressao": "sorrindo",
+      "texto": "E a dívida continua: cinco mil reais. Bem-vinda, senhora. Seu marido tem uma conta pra te mostrar."
+    },
+    {
+      "personagem": "Esposa de Gartô",
+      "texto": "Cinco mil reais, Gartô? Eu te perguntei dessa conta várias vezes."
+    },
+    {
       "personagem": "Gartô",
       "retrato": "garto",
-      "expressao": "determinado",
-      "texto": "Essa comanda não vai me derrubar não, rapaz!"
+      "expressao": "preocupado",
+      "texto": "Eu posso dar um jeito. Me dá mais um tempo."
+    },
+    {
+      "personagem": "Esposa de Gartô",
+      "texto": "Você não mudou nada. Não vou confiar de novo num cafajeste de quinta categoria. Acabou."
+    },
+    {
+      "personagem": "Gartô",
+      "retrato": "garto",
+      "expressao": "preocupado",
+      "texto": "Espera…"
+    },
+    {
+      "personagem": "Narrador",
+      "texto": "Ela saiu sem olhar pra trás. Gartô ficou sozinho no balcão, com a conta de cinco mil para pagar."
     }
   ]
 }

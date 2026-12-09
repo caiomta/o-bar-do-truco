@@ -13,7 +13,11 @@ Exemplo de uso a partir de outra cena:
         },
     )
 
-Ao terminar a última fala, a cena decide o destino nesta ordem:
+Controles:
+- Avançar fala: `Espaço`, `Enter` ou clique esquerdo na caixa de diálogo / botão *Avançar*.
+- Pular o diálogo inteiro: `Esc` ou botão *Pular >>*.
+
+Ao terminar (ou pular), a cena decide o destino nesta ordem:
 1. `next_state` (+ `next_context`) recebidos em `on_enter`;
 2. `proxima_cena` definida no JSON do roteiro;
 3. `manager.go_back()`, se houver cena anterior.
@@ -21,24 +25,85 @@ Ao terminar a última fala, a cena decide o destino nesta ordem:
 
 from __future__ import annotations
 
+import colorsys
+import zlib
+from dataclasses import dataclass
+from pathlib import Path
+
 import pygame
 
+from core.settings import SCREEN_HEIGHT, SCREEN_WIDTH
 from data.dialogues.dialogue_loader import DialogueLine, DialogueScript, load_dialogue
 from scenes.manager import Scene, SceneContext, SceneManager, SceneState
 from ui.theme import (
     COLOR_DIALOGUE_BG,
     COLOR_DIALOGUE_BORDER,
     COLOR_DIALOGUE_BOX,
+    COLOR_DIALOGUE_BUTTON,
+    COLOR_DIALOGUE_BUTTON_HOVER,
     COLOR_DIALOGUE_HINT,
     COLOR_DIALOGUE_SPEAKER,
     COLOR_TEXT,
+    ColorRGB,
 )
 
-BOX_MARGIN = 40
-BOX_HEIGHT = 200
-BOX_PADDING = 24
+# TODO(#45): trocar pelo utilitário de assets (`ui/assets_loader.py`) quando existir.
+PORTRAITS_DIR: Path = Path(__file__).resolve().parent.parent / 'assets' / 'portraits'
 
+BOX_MARGIN = 40
+BOX_HEIGHT = 220
+BOX_PADDING = 20
+PORTRAIT_SIZE = 180
+BUTTON_SIZE = (140, 40)
+SKIP_BUTTON_SIZE = (150, 44)
+
+HINT_TEXT = 'Clique ou pressione [Espaço/Enter] para continuar'
 ADVANCE_KEYS = (pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER)
+SKIP_KEYS = (pygame.K_ESCAPE,)
+
+
+@dataclass(frozen=True, slots=True)
+class DialogueLayout:
+    """Retângulos da interface, calculados a partir do tamanho da tela."""
+
+    box: pygame.Rect
+    portrait: pygame.Rect
+    text_area: pygame.Rect
+    advance_button: pygame.Rect
+    skip_button: pygame.Rect
+
+    @classmethod
+    def for_size(cls, width: int, height: int) -> DialogueLayout:
+        """Calcula a posição de cada elemento para uma tela `width` x `height`.
+
+        Args:
+            width: Largura da tela, em pixels.
+            height: Altura da tela, em pixels.
+
+        Returns:
+            Layout com caixa, retrato, área de texto e botões.
+        """
+        box = pygame.Rect(
+            BOX_MARGIN,
+            height - BOX_HEIGHT - BOX_MARGIN,
+            width - 2 * BOX_MARGIN,
+            BOX_HEIGHT,
+        )
+        portrait = pygame.Rect(
+            box.x + BOX_PADDING, box.y + BOX_PADDING, PORTRAIT_SIZE, PORTRAIT_SIZE
+        )
+        text_x = portrait.right + BOX_PADDING
+        text_area = pygame.Rect(
+            text_x,
+            box.y + BOX_PADDING,
+            box.right - BOX_PADDING - text_x,
+            box.height - 2 * BOX_PADDING,
+        )
+        advance_button = pygame.Rect((0, 0), BUTTON_SIZE)
+        advance_button.bottomright = (box.right - BOX_PADDING, box.bottom - BOX_PADDING)
+        skip_button = pygame.Rect((0, 0), SKIP_BUTTON_SIZE)
+        skip_button.bottomright = (box.right, box.y - 12)
+        return cls(box, portrait, text_area, advance_button, skip_button)
 
 
 def wrap_text(text: str, font: pygame.font.Font, max_width: int) -> list[str]:
@@ -73,8 +138,37 @@ def wrap_text(text: str, font: pygame.font.Font, max_width: int) -> list[str]:
     return lines
 
 
+def speaker_color(speaker: str) -> ColorRGB:
+    """Gera uma cor fixa para cada personagem, usada no avatar placeholder.
+
+    Args:
+        speaker: Nome do personagem.
+
+    Returns:
+        Cor RGB; o mesmo nome sempre gera a mesma cor.
+    """
+    hue = (zlib.crc32(speaker.encode('utf-8')) % 360) / 360
+    red, green, blue = colorsys.hsv_to_rgb(hue, 0.45, 0.65)
+    return (round(red * 255), round(green * 255), round(blue * 255))
+
+
+def speaker_initials(speaker: str) -> str:
+    """Retorna até duas iniciais do nome, ignorando títulos como `Sr.`.
+
+    Args:
+        speaker: Nome do personagem.
+
+    Returns:
+        Iniciais em maiúsculas (ex.: `'Sr. Ovudo Dumpty'` -> `'OD'`).
+    """
+    words = [word for word in speaker.split() if not word.endswith('.')] or speaker.split()
+    return ''.join(word[0] for word in words[:2]).upper()
+
+
 class DialogueScene(Scene):
     """Exibe as falas de um roteiro JSON em sequência e segue para a próxima cena."""
+
+    portraits_dir: Path = PORTRAITS_DIR
 
     def __init__(self, manager: SceneManager) -> None:
         """Inicializa a cena sem roteiro carregado.
@@ -86,12 +180,16 @@ class DialogueScene(Scene):
         self.script: DialogueScript | None = None
         self.index = 0
         self.finished = False
+        self.layout = DialogueLayout.for_size(SCREEN_WIDTH, SCREEN_HEIGHT)
         self._next_state: SceneState | None = None
         self._script_state: SceneState | None = None
         self._next_context: SceneContext = {}
+        self._portraits: dict[tuple[str, str | None, str | None], pygame.Surface] = {}
         self._font_speaker = pygame.font.Font(None, 40)
         self._font_text = pygame.font.Font(None, 32)
         self._font_hint = pygame.font.Font(None, 24)
+        self._font_button = pygame.font.Font(None, 28)
+        self._font_initials = pygame.font.Font(None, 96)
 
     @property
     def current_line(self) -> DialogueLine | None:
@@ -130,7 +228,7 @@ class DialogueScene(Scene):
         """Nada a liberar: o roteiro é recarregado no próximo `on_enter`."""
 
     def handle_events(self, events: list[pygame.event.Event]) -> None:
-        """Avança a fala com `Espaço`, `Enter` ou clique esquerdo.
+        """Avança com `Espaço`/`Enter`/clique na caixa e pula com `Esc`/botão *Pular*.
 
         Args:
             events: Eventos do quadro atual.
@@ -138,13 +236,19 @@ class DialogueScene(Scene):
         for event in events:
             if self.finished:
                 return
-            pressed_key = event.type == pygame.KEYDOWN and event.key in ADVANCE_KEYS
-            clicked = event.type == pygame.MOUSEBUTTONDOWN and event.button == 1
-            if pressed_key or clicked:
-                self.advance()
+            if event.type == pygame.KEYDOWN:
+                if event.key in SKIP_KEYS:
+                    self.skip()
+                elif event.key in ADVANCE_KEYS:
+                    self.advance()
+            elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                if self.layout.skip_button.collidepoint(event.pos):
+                    self.skip()
+                elif self.layout.box.collidepoint(event.pos):
+                    self.advance()
 
     def update(self, dt: float) -> None:
-        """Sem animações por enquanto (efeito de digitação fica para a #17).
+        """Sem animações: as falas só mudam por ação do jogador.
 
         Args:
             dt: Tempo decorrido desde o último quadro, em segundos.
@@ -159,8 +263,14 @@ class DialogueScene(Scene):
         else:
             self._finish()
 
+    def skip(self) -> None:
+        """Pula as falas restantes e vai direto para a cena de destino."""
+        if self.script is None or self.finished:
+            return
+        self._finish()
+
     def draw(self, surface: pygame.Surface) -> None:
-        """Desenha a caixa de diálogo com o nome do personagem e o texto da fala.
+        """Desenha retrato, nome, texto da fala, dica de controles e botões.
 
         Args:
             surface: Superfície principal (1280x720).
@@ -170,30 +280,98 @@ class DialogueScene(Scene):
         if line is None or self.script is None:
             return
 
-        width, height = surface.get_size()
-        box = pygame.Rect(
-            BOX_MARGIN,
-            height - BOX_HEIGHT - BOX_MARGIN,
-            width - 2 * BOX_MARGIN,
-            BOX_HEIGHT,
-        )
-        pygame.draw.rect(surface, COLOR_DIALOGUE_BOX, box, border_radius=12)
-        pygame.draw.rect(surface, COLOR_DIALOGUE_BORDER, box, 2, border_radius=12)
+        self.layout = DialogueLayout.for_size(*surface.get_size())
+        layout = self.layout
+        mouse = pygame.mouse.get_pos()
 
-        x = box.x + BOX_PADDING
+        pygame.draw.rect(surface, COLOR_DIALOGUE_BOX, layout.box, border_radius=12)
+        pygame.draw.rect(surface, COLOR_DIALOGUE_BORDER, layout.box, 2, border_radius=12)
+
+        surface.blit(self._portrait_for(line), layout.portrait)
+        pygame.draw.rect(surface, COLOR_DIALOGUE_BORDER, layout.portrait, 2, border_radius=8)
+
+        text = layout.text_area
         speaker = self._font_speaker.render(line.speaker, True, COLOR_DIALOGUE_SPEAKER)
-        surface.blit(speaker, (x, box.y + 18))
+        surface.blit(speaker, text.topleft)
 
-        y = box.y + 64
-        for text_line in wrap_text(line.text, self._font_text, box.width - 2 * BOX_PADDING):
-            surface.blit(self._font_text.render(text_line, True, COLOR_TEXT), (x, y))
+        y = text.y + 44
+        for text_line in wrap_text(line.text, self._font_text, text.width):
+            surface.blit(self._font_text.render(text_line, True, COLOR_TEXT), (text.x, y))
             y += self._font_text.get_linesize()
 
-        progress = f'{self.index + 1}/{len(self.script.lines)}'
-        hint = self._font_hint.render(
-            f'{progress}   Espaço / Enter / Clique para continuar', True, COLOR_DIALOGUE_HINT
+        hint = self._font_hint.render(HINT_TEXT, True, COLOR_DIALOGUE_HINT)
+        surface.blit(hint, hint.get_rect(midleft=(text.x, layout.advance_button.centery)))
+
+        progress = self._font_hint.render(
+            f'{self.index + 1}/{len(self.script.lines)}', True, COLOR_DIALOGUE_HINT
         )
-        surface.blit(hint, hint.get_rect(bottomright=(box.right - 16, box.bottom - 12)))
+        surface.blit(
+            progress,
+            progress.get_rect(
+                midright=(layout.advance_button.x - 16, layout.advance_button.centery)
+            ),
+        )
+
+        is_last = self.index + 1 == len(self.script.lines)
+        self._draw_button(surface, layout.advance_button, 'Fim' if is_last else 'Avançar', mouse)
+        self._draw_button(surface, layout.skip_button, 'Pular >>', mouse)
+
+    def _draw_button(
+        self, surface: pygame.Surface, rect: pygame.Rect, label: str, mouse: tuple[int, int]
+    ) -> None:
+        """Desenha um botão com destaque quando o mouse está sobre ele."""
+        color = COLOR_DIALOGUE_BUTTON_HOVER if rect.collidepoint(mouse) else COLOR_DIALOGUE_BUTTON
+        pygame.draw.rect(surface, color, rect, border_radius=8)
+        pygame.draw.rect(surface, COLOR_DIALOGUE_BORDER, rect, 2, border_radius=8)
+        text = self._font_button.render(label, True, COLOR_TEXT)
+        surface.blit(text, text.get_rect(center=rect.center))
+
+    def _portrait_for(self, line: DialogueLine) -> pygame.Surface:
+        """Retorna o retrato da fala, carregando do disco ou gerando um placeholder.
+
+        Procura, em ordem, `<retrato>_<expressao>.png` e `<retrato>.png` em
+        `assets/portraits/`. Se nenhum existir, desenha um avatar colorido com as
+        iniciais do personagem e o nome da expressão.
+        """
+        key = (line.speaker, line.portrait, line.expression)
+        if key not in self._portraits:
+            image = self._load_portrait(line)
+            self._portraits[key] = image if image is not None else self._placeholder(line)
+        return self._portraits[key]
+
+    def _load_portrait(self, line: DialogueLine) -> pygame.Surface | None:
+        """Carrega o arquivo de retrato da fala, ou `None` se não houver."""
+        if line.portrait is None:
+            return None
+        names = [f'{line.portrait}.png']
+        if line.expression is not None:
+            names.insert(0, f'{line.portrait}_{line.expression}.png')
+        size = self.layout.portrait.size
+        for name in names:
+            path = self.portraits_dir / name
+            if not path.is_file():
+                continue
+            try:
+                image = pygame.image.load(path)
+            except pygame.error:
+                continue
+            if pygame.display.get_surface() is not None:
+                image = image.convert_alpha()
+            return pygame.transform.smoothscale(image, size)
+        return None
+
+    def _placeholder(self, line: DialogueLine) -> pygame.Surface:
+        """Gera um avatar com a cor do personagem, as iniciais e a expressão."""
+        portrait = pygame.Surface(self.layout.portrait.size)
+        portrait.fill(speaker_color(line.speaker))
+        initials = self._font_initials.render(speaker_initials(line.speaker), True, COLOR_TEXT)
+        center = portrait.get_rect().center
+        portrait.blit(initials, initials.get_rect(center=center))
+        if line.expression is not None:
+            label = self._font_hint.render(line.expression, True, COLOR_TEXT)
+            bottom = portrait.get_rect().midbottom
+            portrait.blit(label, label.get_rect(midbottom=(bottom[0], bottom[1] - 10)))
+        return portrait
 
     def _finish(self) -> None:
         """Encerra o diálogo e troca para a cena de destino."""
