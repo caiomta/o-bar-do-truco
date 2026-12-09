@@ -179,6 +179,8 @@ def fit_lines(
     Returns:
         As linhas que cabem; a última recebe `…` quando há texto cortado.
     """
+    if max_lines <= 0:
+        return []
     if len(lines) <= max_lines:
         return lines
     visible = lines[:max_lines]
@@ -379,7 +381,12 @@ class DialogueScene(Scene):
 
     def _load_portrait(self, line: DialogueLine) -> pygame.Surface | None:
         """Carrega o retrato da fala pelo `AssetLoader`, ou `None` se não houver."""
-        if line.portrait is None or not self.assets.has_image(PORTRAITS, line.portrait):
+        if line.portrait is None:
+            return None
+        has_expression = line.expression is not None and self.assets.has_image(
+            PORTRAITS, f'{line.portrait}_{line.expression}'
+        )
+        if not has_expression and not self.assets.has_image(PORTRAITS, line.portrait):
             return None
         return self.assets.portrait(line.portrait, line.expression, size=self.layout.portrait.size)
 
