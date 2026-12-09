@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import pygame
 
-from core.settings import PLAYER_SPEED, SCREEN_WIDTH, TILE_SIZE
+from core.settings import PLAYER_SPEED, SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE
 from data.items import PRELIMINARY_TABLES
 from scenes.manager import Scene, SceneContext, SceneManager, SceneState
+from ui.assets_loader import AssetLoader
 from ui.theme import (
     COLOR_BOSS,
     COLOR_BOSS_LOCKED,
     COLOR_COUNTER,
     COLOR_ERROR,
-    COLOR_FLOOR,
     COLOR_HUD_BG,
     COLOR_HUD_BORDER,
     COLOR_HUD_BUTTON,
@@ -51,6 +51,20 @@ FEEDBACK_DURATION = 2.5
 REQUIRED_BOSS_COINS = len(PRELIMINARY_TABLES)
 
 HUD_BAR_HEIGHT = TILE_SIZE
+
+_COLOR_OUTSIDE_MAP = (20, 16, 14)
+
+# sprite de cada célula do layout (`ui/pixel_art.py` ou `assets/sprites/*.png`)
+_CELL_SPRITES: dict[str, str] = {
+    'W': 'wall',
+    'B': 'counter',
+    '1': 'table',
+    '2': 'table',
+    '3': 'table',
+    'O': 'ovudo',
+    'N': 'npc_bebado',
+    'P': 'garto',
+}
 INVENTORY_BUTTON_RECT = pygame.Rect(SCREEN_WIDTH - 180, 12, 160, 40)
 
 INTERACTION_TARGETS: dict[str, SceneState] = {
@@ -150,15 +164,33 @@ class Interactable(Obstacle):
         self._current_color: tuple[int, int, int] = color
         self.event_id: str = event_id
         self.target_state: SceneState = target_state
+        self.sprite_image: pygame.Surface | None = None
+
+    def set_sprite(self, image: pygame.Surface) -> None:
+        """Usa uma arte no lugar do retângulo colorido.
+
+        Args:
+            image: Sprite do objeto, já no tamanho do `rect`.
+        """
+        self.sprite_image = image
+        self.image = image.copy()
+        self._current_color = self.base_color
 
     def set_color(self, color: tuple[int, int, int]) -> None:
-        """Atualiza a cor de preenchimento da superfície caso ela tenha mudado.
+        """Atualiza a cor do objeto caso ela tenha mudado.
+
+        Cor de status (mesa vencida, Boss trancado) pinta o objeto de cor sólida,
+        como na #48; de volta à cor base, a arte (sprite) reaparece.
 
         Args:
             color: Nova cor RGB para o objeto interativo.
         """
-        if color != self._current_color:
-            self._current_color = color
+        if color == self._current_color:
+            return
+        self._current_color = color
+        if self.sprite_image is not None and color == self.base_color:
+            self.image = self.sprite_image.copy()
+        else:
             self.image.fill(color)
 
 
@@ -285,8 +317,35 @@ class BarMapScene(Scene):
         self.font = pygame.font.SysFont('arial', 16, bold=True)
         self.hud_font = pygame.font.SysFont('arial', 18, bold=True)
         self.hud_items_font = pygame.font.SysFont('arial', 15, bold=True)
+        self.assets = AssetLoader()
+        self.floor = self._build_floor()
         self._build_map()
         self._sync_interactable_visuals()
+
+    def _build_floor(self) -> pygame.Surface:
+        floor = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
+        floor.fill(_COLOR_OUTSIDE_MAP)
+        tile = self.assets.sprite('floor', (TILE_SIZE, TILE_SIZE))
+        for y in range(0, len(BAR_LAYOUT) * TILE_SIZE, TILE_SIZE):
+            for x in range(0, len(BAR_LAYOUT[0]) * TILE_SIZE, TILE_SIZE):
+                floor.blit(tile, (x, y))
+        return floor
+
+    def _draw_text(
+        self,
+        surface: pygame.Surface,
+        text: str,
+        color: tuple[int, int, int],
+        **anchor: tuple[int, int],
+    ) -> None:
+        label = self.font.render(text, True, color)
+        shadow = self.font.render(text, True, COLOR_SHADOW)
+        rect = label.get_rect(**anchor)
+        surface.blit(shadow, rect.move(2, 2))
+        surface.blit(label, rect)
+
+    def _sprite_for(self, cell: str, size: tuple[int, int]) -> pygame.Surface:
+        return self.assets.sprite(_CELL_SPRITES[cell], size)
 
     def _build_map(self) -> None:
         for row_idx, row in enumerate(BAR_LAYOUT):
@@ -296,6 +355,7 @@ class BarMapScene(Scene):
 
                 if cell in _OBSTACLE_COLORS:
                     obstacle = Obstacle(x, y, TILE_SIZE, TILE_SIZE, _OBSTACLE_COLORS[cell])
+                    obstacle.image = self._sprite_for(cell, obstacle.rect.size)
                     self.walls.add(obstacle)
                     self.all_sprites.add(obstacle)
                 elif cell in _INTERACTABLE_SPECS:
@@ -309,11 +369,13 @@ class BarMapScene(Scene):
                         event_id,
                         INTERACTION_TARGETS[event_id],
                     )
+                    obj.set_sprite(self._sprite_for(cell, obj.rect.size))
                     self.walls.add(obj)
                     self.interactables.add(obj)
                     self.all_sprites.add(obj)
                 elif cell == 'P':
                     self.player = Player(x, y)
+                    self.player.image = self._sprite_for(cell, self.player.rect.size)
                     self.all_sprites.add(self.player)
 
     def _get_table_number(self, event_id: str) -> int | None:
@@ -567,7 +629,7 @@ class BarMapScene(Scene):
             surface: Superfície principal onde a cena será desenhada.
         """
         self._sync_interactable_visuals()
-        surface.fill(COLOR_FLOOR)
+        surface.blit(self.floor, (0, 0))
         self.all_sprites.draw(surface)
 
         nearby = self._get_nearby_interactable()
@@ -599,16 +661,18 @@ class BarMapScene(Scene):
 
                 display_name = INTERACTION_LABELS.get(obj.event_id, obj.event_id)
                 suffix = ' [VENCIDA]' if is_defeated else (' [TRANCADO]' if is_boss_locked else '')
-                label = self.font.render(f'{display_name}{suffix}', True, COLOR_TEXT)
-                label_rect = label.get_rect(center=(obj.rect.centerx, obj.rect.top - 12))
-                surface.blit(label, label_rect)
+                self._draw_text(
+                    surface,
+                    f'{display_name}{suffix}',
+                    COLOR_TEXT,
+                    center=(obj.rect.centerx, obj.rect.top - 12),
+                )
 
         self._draw_top_hud(surface)
 
         # exibe feedback de bloqueio/vitória ou instrução de interação no rodapé
         if self.feedback_message:
-            feedback_surface = self.font.render(self.feedback_message, True, self.feedback_color)
-            surface.blit(feedback_surface, (20, 688))
+            self._draw_text(surface, self.feedback_message, self.feedback_color, topleft=(20, 688))
         elif nearby is not None:
             nearby_name = INTERACTION_LABELS.get(nearby.event_id, nearby.event_id)
             if nearby.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked:
@@ -623,8 +687,7 @@ class BarMapScene(Scene):
             else:
                 prompt_text = f'Pressione [E/Enter] ou clique para interagir ({nearby_name})'
                 prompt_color = COLOR_TEXT_PROMPT
-            prompt = self.font.render(prompt_text, True, prompt_color)
-            surface.blit(prompt, (20, 688))
+            self._draw_text(surface, prompt_text, prompt_color, topleft=(20, 688))
         elif hovered is not None:
             hovered_name = INTERACTION_LABELS.get(hovered.event_id, hovered.event_id)
             if hovered.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked:
@@ -633,9 +696,9 @@ class BarMapScene(Scene):
                 hint_color = COLOR_TEXT_MUTED
             else:
                 hint_color = COLOR_TEXT_PROMPT
-            hint = self.font.render(
+            self._draw_text(
+                surface,
                 f'Clique ou aproxime-se e pressione [E/Enter] ({hovered_name})',
-                True,
                 hint_color,
+                topleft=(20, 688),
             )
-            surface.blit(hint, (20, 688))
