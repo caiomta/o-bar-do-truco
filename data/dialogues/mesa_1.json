@@ -5,7 +5,7 @@
     {
       "personagem": "Fernanda",
       "retrato": "fernanda",
-      "texto": "Calma, Bartô. Olha o meu sinal antes de pedir truco."
+      "texto": "Calma, Gartô. Olha o meu sinal antes de pedir truco."
     },
     {
       "personagem": "Zé Vinicius",
@@ -13,8 +13,8 @@
       "texto": "TRUCO! E se não aceitar, eu desmaio aqui mesmo!"
     },
     {
-      "personagem": "Bartô",
-      "retrato": "barto",
+      "personagem": "Gartô",
+      "retrato": "garto",
       "expressao": "preocupado",
       "texto": "Zé, ainda nem deram as cartas."
     },
@@ -39,8 +39,8 @@
       "texto": "Se eu piscar, é manilha. Se eu sorrir… é manilha também."
     },
     {
-      "personagem": "Bartô",
-      "retrato": "barto",
+      "personagem": "Gartô",
+      "retrato": "garto",
       "expressao": "determinado",
       "texto": "Truco é que nem amor: quem pede tem que aguentar. Embaralha!"
     }

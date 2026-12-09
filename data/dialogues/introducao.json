@@ -6,11 +6,11 @@
       "personagem": "Sr. Ovudo Dumpty",
       "retrato": "ovudo",
       "expressao": "serio",
-      "texto": "Bartô Galeno. Um mês de fiado desde que ela te largou. Cinco mil reais no caderno."
+      "texto": "Gartô Baleno. Um mês de fiado desde que ela te largou. Cinco mil reais no caderno."
     },
     {
-      "personagem": "Bartô",
-      "retrato": "barto",
+      "personagem": "Gartô",
+      "retrato": "garto",
       "expressao": "preocupado",
       "texto": "Cinco mil? Ovudo, eu não tenho nem pra pagar a saideira de hoje."
     },
@@ -21,8 +21,8 @@
       "texto": "Então vamos de truco. Vença as três mesas do salão e sente comigo. Se ganhar, eu risco a dívida."
     },
     {
-      "personagem": "Bartô",
-      "retrato": "barto",
+      "personagem": "Gartô",
+      "retrato": "garto",
       "expressao": "determinado",
       "texto": "Fechado. Qual mesa tá precisando de um parceiro?"
     }

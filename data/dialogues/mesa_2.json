@@ -10,18 +10,18 @@
     {
       "personagem": "Williana",
       "retrato": "williana",
-      "texto": "Deixa eu medir sua pressão… subiu. Isso é blefe, Bartô."
+      "texto": "Deixa eu medir sua pressão… subiu. Isso é blefe, Gartô."
     },
     {
-      "personagem": "Bartô",
-      "retrato": "barto",
+      "personagem": "Gartô",
+      "retrato": "garto",
       "expressao": "preocupado",
       "texto": "Que blefe? Eu nem olhei minhas cartas!"
     },
     {
       "personagem": "Lucas",
       "retrato": "lucas",
-      "texto": "Relaxa, Bartô. Truco é igual futevôlei: é tudo no toque."
+      "texto": "Relaxa, Gartô. Truco é igual futevôlei: é tudo no toque."
     },
     {
       "personagem": "Lucas",
@@ -36,7 +36,7 @@
     {
       "personagem": "D'Arby Apostador",
       "retrato": "darby",
-      "texto": "Sei quando estão blefando. Os dedos nunca mentem, Bartô."
+      "texto": "Sei quando estão blefando. Os dedos nunca mentem, Gartô."
     },
     {
       "personagem": "D'Arby Apostador",
@@ -44,8 +44,8 @@
       "texto": "Aposto minha alma nessa mão. Brincadeira… só a cerveja."
     },
     {
-      "personagem": "Bartô",
-      "retrato": "barto",
+      "personagem": "Gartô",
+      "retrato": "garto",
       "expressao": "determinado",
       "texto": "Então aposta em mim, D'Arby. Dá as cartas!"
     }

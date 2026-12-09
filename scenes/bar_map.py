@@ -4,33 +4,32 @@ from __future__ import annotations
 
 import pygame
 
-from core.scene_manager import Scene, SceneContext, SceneManager, SceneState
-from core.setting import (
+from core.settings import PLAYER_SPEED, SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE
+from scenes.manager import Scene, SceneContext, SceneManager, SceneState
+from ui.assets_loader import AssetLoader
+from ui.theme import (
     COLOR_BOSS,
     COLOR_COUNTER,
     COLOR_NPC,
     COLOR_PLAYER,
     COLOR_TABLE,
+    COLOR_TEXT,
+    COLOR_TEXT_PROMPT,
     COLOR_WALL,
-    PLAYER_SPEED,
-    SCREEN_HEIGHT,
-    SCREEN_WIDTH,
-    TILE_SIZE,
 )
-from ui.assets_loader import AssetLoader
 
 # estratégia escolhida: mapa via matriz/grid (20x11 tiles de 64px)
 BAR_LAYOUT = [
     'WWWWWWWWWWWWWWWWWWWW',
-    'W..BBBBBBBB........W',  # B = Balcão
-    'W..................W',
-    'W..1.......2.......W',  # 1, 2, 3 = Mesas de Truco
-    'W..................W',
+    'W..BBBBBBBB...W....W',  # B = Balcão | Área direita reservada ao Boss
+    'W.............W....W',
+    'W..1.......2..W..O.W',  # 1, 2, 3 = Mesas livres | O = Sr. Ovudo Dumpty (Boss)
+    'W.............W....W',
     'W........P.........W',  # P = Gartô Baleno (Player)
     'W..................W',
-    'W..3.......O.......W',  # O = Sr. Ovudo Dumpty (Boss)
-    'W..................W',
-    'W......N...........W',  # N = NPC bêbado
+    'W..3..........W....W',
+    'W.............W....W',
+    'W......N......W....W',  # N = NPC bêbado
     'WWWWWWWWWWWWWWWWWWWW',
 ]
 
@@ -48,6 +47,7 @@ _CELL_SPRITES: dict[str, str] = {
     '3': 'table',
     'O': 'ovudo',
     'N': 'npc_bebado',
+    'P': 'garto',
 }
 
 INTERACTION_TARGETS: dict[str, SceneState] = {
@@ -56,6 +56,14 @@ INTERACTION_TARGETS: dict[str, SceneState] = {
     'mesa_3': SceneState.TRUCO,
     'boss_ovudo': SceneState.TRUCO,
     'npc_bebado': SceneState.CUTSCENE,
+}
+
+INTERACTION_LABELS: dict[str, str] = {
+    'mesa_1': 'Mesa 1',
+    'mesa_2': 'Mesa 2',
+    'mesa_3': 'Mesa 3',
+    'boss_ovudo': 'Sr. Ovudo Dumpty',
+    'npc_bebado': 'NPC Bêbado',
 }
 
 # roteiro (`data/dialogues/<id>.json`) exibido antes da partida de cada mesa.
@@ -248,9 +256,8 @@ class BarMapScene(Scene):
         surface.blit(label, rect)
 
     def _apply_sprite(self, sprite: pygame.sprite.Sprite, cell: str) -> None:
-        name = 'barto' if cell == 'P' else _CELL_SPRITES[cell]
         if sprite.rect is not None:
-            sprite.image = self.assets.sprite(name, sprite.rect.size)
+            sprite.image = self.assets.sprite(_CELL_SPRITES[cell], sprite.rect.size)
 
     def _build_map(self) -> None:
         for row_idx, row in enumerate(BAR_LAYOUT):
@@ -326,6 +333,13 @@ class BarMapScene(Scene):
             key=lambda obj: (obj.rect.centerx - px) ** 2 + (obj.rect.centery - py) ** 2,
         )
 
+    def _get_hovered_interactable(self) -> Interactable | None:
+        mouse_pos = pygame.mouse.get_pos()
+        for obj in self.interactables:
+            if isinstance(obj, Interactable) and obj.rect.collidepoint(mouse_pos):
+                return obj
+        return None
+
     def _check_interaction(self) -> None:
         nearby = self._get_nearby_interactable()
         if nearby is not None:
@@ -341,6 +355,11 @@ class BarMapScene(Scene):
             'event_id': interactable.event_id,
             'source': SceneState.BAR_MAP.value,
         }
+        if interactable.target_state is SceneState.TRUCO:
+            context['table_id'] = interactable.event_id
+        elif interactable.target_state is SceneState.CUTSCENE:
+            context['dialogue_id'] = 'introducao'
+
         dialogue_id = TABLE_DIALOGUES.get(interactable.event_id)
         if dialogue_id is None:
             self.manager.change_scene(interactable.target_state, context=context)
@@ -373,22 +392,37 @@ class BarMapScene(Scene):
         surface.blit(self.floor, (0, 0))
         self.all_sprites.draw(surface)
 
-        # desenha rótulos sobre os objetos interativos
+        nearby = self._get_nearby_interactable()
+        hovered = self._get_hovered_interactable()
+        highlighted = nearby if nearby is not None else hovered
+
+        # desenha rótulos e contorno de destaque nos objetos interativos
         for obj in self.interactables:
             if isinstance(obj, Interactable):
+                if obj is highlighted:
+                    pygame.draw.rect(surface, COLOR_TEXT_PROMPT, obj.rect.inflate(6, 6), 3)
+                display_name = INTERACTION_LABELS.get(obj.event_id, obj.event_id)
                 self._draw_text(
                     surface,
-                    obj.event_id,
-                    (255, 255, 255),
+                    display_name,
+                    COLOR_TEXT,
                     center=(obj.rect.centerx, obj.rect.top - 12),
                 )
 
-        # mostra aviso na tela quando o Gartô está perto de algo interativo
-        nearby = self._get_nearby_interactable()
+        # mostra aviso na tela ao se aproximar ou apontar o mouse para um interativo
         if nearby is not None:
+            nearby_name = INTERACTION_LABELS.get(nearby.event_id, nearby.event_id)
             self._draw_text(
                 surface,
-                f'Pressione [E] para interagir ({nearby.event_id})',
-                (255, 255, 0),
+                f'Pressione [E] para interagir ({nearby_name})',
+                COLOR_TEXT_PROMPT,
+                topleft=(20, 688),
+            )
+        elif hovered is not None:
+            hovered_name = INTERACTION_LABELS.get(hovered.event_id, hovered.event_id)
+            self._draw_text(
+                surface,
+                f'Aproxime-se e pressione [E] para interagir ({hovered_name})',
+                COLOR_TEXT_PROMPT,
                 topleft=(20, 688),
             )

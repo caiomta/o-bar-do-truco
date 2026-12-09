@@ -9,9 +9,9 @@ Esquema esperado de cada arquivo (sem comentários, JSON puro):
         "proxima_cena": "bar_map",
         "falas": [
             {
-                "personagem": "Bartô",
+                "personagem": "Gartô",
                 "texto": "Cinco mil reais...",
-                "retrato": "barto",
+                "retrato": "garto",
                 "expressao": "preocupado"
             }
         ]

@@ -5,7 +5,7 @@
     {
       "personagem": "Lucas",
       "retrato": "lucas",
-      "texto": "Perdi, mas de boa. Foi tudo no toque, Bartô."
+      "texto": "Perdi, mas de boa. Foi tudo no toque, Gartô."
     },
     {
       "personagem": "Williana",
@@ -18,8 +18,8 @@
       "texto": "Bom! Apostei no cavalo certo."
     },
     {
-      "personagem": "Bartô",
-      "retrato": "barto",
+      "personagem": "Gartô",
+      "retrato": "garto",
       "expressao": "determinado",
       "texto": "Moeda de prata! Só falta uma."
     }

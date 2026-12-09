@@ -6,7 +6,7 @@
       "personagem": "Sr. Ovudo Dumpty",
       "retrato": "ovudo",
       "expressao": "serio",
-      "texto": "Cinco mil reais, Bartô. Cada centavo anotado com carinho."
+      "texto": "Cinco mil reais, Gartô. Cada centavo anotado com carinho."
     },
     {
       "personagem": "Deadpinga",
@@ -14,8 +14,8 @@
       "texto": "Oi, jogador! Sim, você aí. Torce pra mim, vai."
     },
     {
-      "personagem": "Bartô",
-      "retrato": "barto",
+      "personagem": "Gartô",
+      "retrato": "garto",
       "expressao": "preocupado",
       "texto": "Com quem você tá falando?"
     },
@@ -33,7 +33,7 @@
     {
       "personagem": "Caio",
       "retrato": "caio",
-      "texto": "Bom dia, time! Meta da sprint: zerar a comanda do Bartô."
+      "texto": "Bom dia, time! Meta da sprint: zerar a comanda do Gartô."
     },
     {
       "personagem": "Caio",
@@ -51,8 +51,8 @@
       "texto": "Can't stop! Truco, seis, nove… essa mão é Californication pura!"
     },
     {
-      "personagem": "Bartô",
-      "retrato": "barto",
+      "personagem": "Gartô",
+      "retrato": "garto",
       "expressao": "determinado",
       "texto": "Hoje eu saio daqui sem dever um centavo."
     }

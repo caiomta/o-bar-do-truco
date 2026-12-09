@@ -10,16 +10,16 @@
     {
       "personagem": "Natalia",
       "retrato": "natalia",
-      "texto": "Vestido estampado novo garantido. Obrigada, Bartô!"
+      "texto": "Vestido estampado novo garantido. Obrigada, Gartô!"
     },
     {
       "personagem": "Fernanda",
       "retrato": "fernanda",
-      "texto": "Respira, Bartô. Paciência também ganha mão."
+      "texto": "Respira, Gartô. Paciência também ganha mão."
     },
     {
-      "personagem": "Bartô",
-      "retrato": "barto",
+      "personagem": "Gartô",
+      "retrato": "garto",
       "expressao": "preocupado",
       "texto": "Sem moeda dessa vez… mas eu volto."
     }
