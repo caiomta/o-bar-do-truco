@@ -8,14 +8,16 @@ from core.scene_manager import Scene, SceneContext, SceneManager, SceneState
 from core.setting import (
     COLOR_BOSS,
     COLOR_COUNTER,
-    COLOR_FLOOR,
     COLOR_NPC,
     COLOR_PLAYER,
     COLOR_TABLE,
     COLOR_WALL,
     PLAYER_SPEED,
+    SCREEN_HEIGHT,
+    SCREEN_WIDTH,
     TILE_SIZE,
 )
+from ui.assets_loader import AssetLoader
 
 # estratégia escolhida: mapa via matriz/grid (20x11 tiles de 64px)
 BAR_LAYOUT = [
@@ -33,6 +35,20 @@ BAR_LAYOUT = [
 ]
 
 INTERACTION_MARGIN = 12
+
+_COLOR_OUTSIDE_MAP = (20, 16, 14)
+_COLOR_TEXT_SHADOW = (20, 16, 14)
+
+# sprite de cada célula do layout (`ui/pixel_art.py` ou `assets/sprites/*.png`)
+_CELL_SPRITES: dict[str, str] = {
+    'W': 'wall',
+    'B': 'counter',
+    '1': 'table',
+    '2': 'table',
+    '3': 'table',
+    'O': 'ovudo',
+    'N': 'npc_bebado',
+}
 
 INTERACTION_TARGETS: dict[str, SceneState] = {
     'mesa_1': SceneState.TRUCO,
@@ -196,7 +212,36 @@ class BarMapScene(Scene):
         self.player: Player | None = None
         self.last_context: SceneContext = {}
         self.font = pygame.font.SysFont('arial', 16, bold=True)
+        self.assets = AssetLoader()
+        self.floor = self._build_floor()
         self._build_map()
+
+    def _build_floor(self) -> pygame.Surface:
+        floor = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
+        floor.fill(_COLOR_OUTSIDE_MAP)
+        tile = self.assets.sprite('floor', (TILE_SIZE, TILE_SIZE))
+        for y in range(0, len(BAR_LAYOUT) * TILE_SIZE, TILE_SIZE):
+            for x in range(0, len(BAR_LAYOUT[0]) * TILE_SIZE, TILE_SIZE):
+                floor.blit(tile, (x, y))
+        return floor
+
+    def _draw_text(
+        self,
+        surface: pygame.Surface,
+        text: str,
+        color: tuple[int, int, int],
+        **anchor: tuple[int, int],
+    ) -> None:
+        label = self.font.render(text, True, color)
+        shadow = self.font.render(text, True, _COLOR_TEXT_SHADOW)
+        rect = label.get_rect(**anchor)
+        surface.blit(shadow, rect.move(2, 2))
+        surface.blit(label, rect)
+
+    def _apply_sprite(self, sprite: pygame.sprite.Sprite, cell: str) -> None:
+        name = 'barto' if cell == 'P' else _CELL_SPRITES[cell]
+        if sprite.rect is not None:
+            sprite.image = self.assets.sprite(name, sprite.rect.size)
 
     def _build_map(self) -> None:
         for row_idx, row in enumerate(BAR_LAYOUT):
@@ -206,6 +251,7 @@ class BarMapScene(Scene):
 
                 if cell in _OBSTACLE_COLORS:
                     obstacle = Obstacle(x, y, TILE_SIZE, TILE_SIZE, _OBSTACLE_COLORS[cell])
+                    self._apply_sprite(obstacle, cell)
                     self.walls.add(obstacle)
                     self.all_sprites.add(obstacle)
                 elif cell in _INTERACTABLE_SPECS:
@@ -219,11 +265,13 @@ class BarMapScene(Scene):
                         event_id,
                         INTERACTION_TARGETS[event_id],
                     )
+                    self._apply_sprite(obj, cell)
                     self.walls.add(obj)
                     self.interactables.add(obj)
                     self.all_sprites.add(obj)
                 elif cell == 'P':
                     self.player = Player(x, y)
+                    self._apply_sprite(self.player, cell)
                     self.all_sprites.add(self.player)
 
     def on_enter(self, context: SceneContext | None = None) -> None:
@@ -296,22 +344,25 @@ class BarMapScene(Scene):
         Args:
             surface: Superfície principal onde a cena será desenhada.
         """
-        surface.fill(COLOR_FLOOR)
+        surface.blit(self.floor, (0, 0))
         self.all_sprites.draw(surface)
 
         # desenha rótulos sobre os objetos interativos
         for obj in self.interactables:
             if isinstance(obj, Interactable):
-                label = self.font.render(obj.event_id, True, (255, 255, 255))
-                label_rect = label.get_rect(center=(obj.rect.centerx, obj.rect.top - 12))
-                surface.blit(label, label_rect)
+                self._draw_text(
+                    surface,
+                    obj.event_id,
+                    (255, 255, 255),
+                    center=(obj.rect.centerx, obj.rect.top - 12),
+                )
 
         # mostra aviso na tela quando o Gartô está perto de algo interativo
         nearby = self._get_nearby_interactable()
         if nearby is not None:
-            prompt = self.font.render(
+            self._draw_text(
+                surface,
                 f'Pressione [E] para interagir ({nearby.event_id})',
-                True,
                 (255, 255, 0),
+                topleft=(20, 688),
             )
-            surface.blit(prompt, (20, 688))
