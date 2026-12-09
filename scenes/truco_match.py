@@ -35,7 +35,7 @@ from core.truco.states import (
     TeamId,
     TrickOutcome,
 )
-from data.tables import build_table_players, get_table_config
+from data.tables import TABLE_CONFIGS, build_table_players, get_table_config
 from scenes.dialogue import speaker_color, speaker_initials
 from scenes.manager import Scene, SceneContext, SceneManager
 from ui.assets_loader import PORTRAITS, AssetLoader
@@ -92,6 +92,7 @@ PLAYED_CENTERS: dict[SeatPosition, tuple[int, int]] = {
 }
 VIRA_CENTER = (330, 365)
 BANNER_RECT = pygame.Rect(0, 0, 260, 56)
+BANNER_SEPARATOR = ' · '
 BANNER_RECT.center = (640, 365)
 
 # retrato de cada jogador, quando o `player_id` não é o nome do arquivo
@@ -147,6 +148,8 @@ def detect_trick_result(previous: MatchState, current: MatchState) -> TrickResul
         for index, player in enumerate(players)
         if player.player_id == previous.current_turn_player_id
     )
+    # cartas já na mesa da vaza seguinte não fazem parte da vaza encerrada
+    next_trick_cards = set(after.table_cards)
     cards = before.table_cards
     for offset in range(len(players)):
         old = players[(first + offset) % len(players)]
@@ -155,13 +158,14 @@ def detect_trick_result(previous: MatchState, current: MatchState) -> TrickResul
             PlayedCard(player_id=old.player_id, card=card)
             for card in old.hand
             if card not in new.hand
+            and PlayedCard(player_id=old.player_id, card=card) not in next_trick_cards
         )
 
     outcome = after.trick_winners[-1]
     message = 'Empate na vaza' if outcome is TrickOutcome.DRAW else _trick_winner(outcome)
     hand_message = _hand_result_message(previous, current)
     if hand_message is not None:
-        message = f'{message} · {hand_message}'
+        message = f'{message}{BANNER_SEPARATOR}{hand_message}'
     return TrickResult(cards=cards, message=message)
 
 
@@ -223,10 +227,12 @@ class TrucoScene(Scene):
         """
         context = context or {}
         table_id = context.get('table_id', DEFAULT_TABLE_ID)
-        if not isinstance(table_id, str):
+        if not isinstance(table_id, str) or table_id not in TABLE_CONFIGS:
             table_id = DEFAULT_TABLE_ID
         self.table_title = get_table_config(table_id).title
         self.engine = PaulistaTrucoEngine(players=build_table_players(table_id))
+        # as mesas repetem ids (rival_1, rival_2): retratos da mesa anterior não valem aqui
+        self._portraits.clear()
         self.trick_result = None
         self._trick_timer = 0.0
         self._last_state = self.engine.get_state()
@@ -417,15 +423,26 @@ class TrucoScene(Scene):
         self._text(surface, text, self._font_name, COLOR_TEXT_HIGHLIGHT, center=(640, 706))
 
     def _draw_banner(self, surface: pygame.Surface, message: str) -> None:
-        """Aviso curto no centro da mesa com quem levou a vaza/mão."""
-        width = max(BANNER_RECT.width, self._font_banner.size(message)[0] + 32)
-        rect = pygame.Rect(0, 0, width, BANNER_RECT.height)
+        """Aviso curto no centro da mesa com quem levou a vaza/mão.
+
+        Fim de vaza e fim de mão juntos (`'... · ...'`) vão em duas linhas, para o aviso
+        caber entre as cartas jogadas pelos rivais nas laterais.
+        """
+        lines = message.split(BANNER_SEPARATOR)
+        line_height = self._font_banner.get_linesize()
+        text_width = max(self._font_banner.size(line)[0] for line in lines)
+        width = max(BANNER_RECT.width, text_width + 32)
+        height = max(BANNER_RECT.height, line_height * len(lines) + 20)
+        rect = pygame.Rect(0, 0, width, height)
         rect.center = BANNER_RECT.center
         banner = pygame.Surface(rect.size, pygame.SRCALPHA)
         pygame.draw.rect(banner, COLOR_TRUCO_BANNER_BG, banner.get_rect(), border_radius=10)
         surface.blit(banner, rect)
         pygame.draw.rect(surface, COLOR_HUD_BORDER, rect, 2, border_radius=10)
-        self._text(surface, message, self._font_banner, COLOR_TEXT_HIGHLIGHT, center=rect.center)
+        first_y = rect.centery - line_height * (len(lines) - 1) / 2
+        for index, line in enumerate(lines):
+            center = (rect.centerx, round(first_y + index * line_height))
+            self._text(surface, line, self._font_banner, COLOR_TEXT_HIGHLIGHT, center=center)
 
     # --- auxiliares ----------------------------------------------------------------
 
