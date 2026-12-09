@@ -83,11 +83,16 @@ def _procedural_card(name: str) -> pygame.Surface | None:
 
 
 def _procedural_portrait(name: str) -> pygame.Surface | None:
-    """Desenha `<retrato>` ou `<retrato>_<expressao>`."""
-    base, _, expression = name.partition('_')
-    if expression and expression not in pixel_art.PORTRAIT_EXPRESSIONS.get(base, {}):
+    """Desenha `<retrato>` ou `<retrato>_<expressao>`.
+
+    O nome do retrato pode ter `_` (ex.: `ze_vinicius`), então a expressão é o último trecho.
+    """
+    if name in pixel_art.PORTRAITS:
+        return pixel_art.portrait(name)
+    base, _, expression = name.rpartition('_')
+    if expression not in pixel_art.PORTRAIT_EXPRESSIONS.get(base, {}):
         return None
-    return pixel_art.portrait(base, expression or None)
+    return pixel_art.portrait(base, expression)
 
 
 _PROCEDURAL: dict[str, ProceduralFactory] = {

@@ -108,6 +108,12 @@ class AssetLoaderTests(unittest.TestCase):
                 if line.portrait is not None:
                     self.assertTrue(self.assets.has_image('portraits', line.portrait))
 
+    def test_portrait_name_with_underscore_is_not_read_as_expression(self):
+        for name in ('ze_vinicius', 'seu_madrugada'):
+            self.assertTrue(self.assets.has_image('portraits', name))
+        self.assertFalse(self.assets.has_image('portraits', 'ze_vinicius_bravo'))
+        self.assertTrue(self.assets.has_image('portraits', 'barto_preocupado'))
+
     def test_one_coin_per_table_with_different_metals(self):
         self.assertEqual(sorted(pixel_art.COIN_BY_TABLE), [1, 2, 3])
         coins = [self.assets.item_icon(name) for name in pixel_art.COIN_BY_TABLE.values()]

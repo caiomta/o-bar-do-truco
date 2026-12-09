@@ -45,6 +45,11 @@ PALETTE: dict[str, ColorRGB] = {
     't': (70, 150, 150),  # azulejo
     'T': (40, 100, 105),  # azulejo escuro
     'q': (170, 210, 230),  # vidro
+    'o': (225, 140, 60),  # gato laranja
+    'i': (236, 198, 208),  # rosa claro
+    'I': (205, 165, 180),  # rosa sombra
+    'u': (178, 122, 88),  # pele marrom
+    'U': (148, 98, 70),  # pele marrom sombra
     'd': (110, 145, 190),  # jeans
     'D': (70, 100, 145),  # jeans escuro
     'f': (196, 180, 152),  # ladrilho claro
@@ -308,6 +313,262 @@ _OVUDO_PORTRAIT: Grid = [
     'bbbbRRRRRRRRRRRRbbbb',
 ]
 
+# Paródias: só traços gerais dos originais, sem copiar o visual exato.
+_TSUNEIDE_PORTRAIT: Grid = [
+    '....................',
+    '......yyyyyyyy......',
+    '....yyyyyyyyyyyy....',
+    '...yyyyYyyyyyyyyy...',
+    '...yyYssssssssYyy...',
+    '...yYsssspsssssYy...',
+    '...yYshhsssshhsYy...',
+    '...yysWhsssshWsyy...',
+    '...yyssssSSssssyy...',
+    '..yyyssssSSssssyyy..',
+    '..yyysssmmmmsssyyy..',
+    '..yyyYssssssssYyyy..',
+    '..yyyY.SSSSSS.Yyyy..',
+    '..yyyYggaSSaggYyyy..',
+    '.yyggggaaaaaaggggyy.',
+    '.yGggggaaaaaaggggGy.',
+    '.GgggggaaaaaagggggG.',
+    'GggggggaaaaaaggggggG',
+    'GggggggaaaaaaggggggG',
+    'GGGGGGGGGGGGGGGGGGGG',
+]
+
+_SEU_MADRUGADA_PORTRAIT: Grid = [
+    '....................',
+    '.......wwwwww.......',
+    '......wwwwwwwwE.....',
+    '.....wwwwwwwwwwE....',
+    '....EEEEEEEEEEEEEE..',
+    '.....hhssssssshh....',
+    '.....hhhssssshhh....',
+    '......shhssshhs.....',
+    '......sWnsssWns.....',
+    '......Sssssssss.....',
+    '......SsssSssSs.....',
+    '......SssSSsssS.....',
+    '......SshhhhhsS.....',
+    '.......sssssss......',
+    '.......sssmmss......',
+    '........sssss.......',
+    '.........SSS........',
+    '.....dddnnnnnddd....',
+    '...dddddnnnnndddd...',
+    '..ddDdddnnnnndddDd..',
+]
+
+_TIRION_PORTRAIT: Grid = [
+    '....................',
+    '.....YyyyyyyyyY.....',
+    '....YyyYyyyyYyyY....',
+    '...YyyyyyyyyyyyyY...',
+    '...YyyYssssssYyyY...',
+    '...YyYssssssssYyY...',
+    '...YysYYssssYYsyY...',
+    '...YysWgssssnWsyY...',
+    '...YysssmSSssssyY...',
+    '...YysssssSmsssyY...',
+    '...YYsssmmmmsssYY...',
+    '...YYYYssssssYYYY...',
+    '....YYYYYYYYYYYY....',
+    '......YYYYYYYY......',
+    '.......SSSSSS.......',
+    '....RRRRyyyyRRRR....',
+    '..RRRRRRRyyRRRRRRR..',
+    '.RRrRRRRRyyRRRRRrRR.',
+    '.RRrRRRRRyyRRRRRrRR.',
+    '.RRRRRRRRyyRRRRRRRR.',
+]
+
+_CAIO_PORTRAIT: Grid = [
+    '.....hhbhhhhbhh.....',
+    '....hhhhhbhhhhhh....',
+    '...hhbhhhhhhhhbhh...',
+    '...hhhhhbhhbhhhhh...',
+    '...hhhhhhhhhhhhhh...',
+    '...hhssshhssssshh...',
+    '....shhhsssshhhs....',
+    '....ssWnssssWnss....',
+    '....sssssSSsssss....',
+    '....sssssSSsssss....',
+    '....sskWWWWWWkss....',
+    '....sssmmmmmmsss....',
+    '.....ssssssssss.....',
+    '......ssssssss......',
+    '......nnSSSSnn......',
+    '....nnnnASSAnnnn....',
+    '..nnnnnGAaaAnnnnnn..',
+    '.nnnnnrrnaannnnnnnn.',
+    '.nnnnnnrnaannnnnnnn.',
+    '.nnnnnnnnaannnnnnnn.',
+]
+
+_LUCAS_PORTRAIT: Grid = [
+    '.....nnAnnnnAnn.....',
+    '...nnnnnnAnnnnnnn...',
+    '..nnAnnnnnnnnnnAnn..',
+    '..nnnnnAnnnnAnnnnn..',
+    '..nnnnnnnnnnnnnnnn..',
+    '...nnuuuuuuuuuunn...',
+    '....unnnuuuunnnu....',
+    '....uUUUuuuuUUUu....',
+    '....uuWnuuuuWnuu....',
+    '....uuuuuUUuuuuu....',
+    '...auuuuhhhhuuuua...',
+    '....uuuummmmuuuu....',
+    '.....uuuuhhuuuu.....',
+    '......uuuhhuuu......',
+    '.......UUUUUU.......',
+    '...uuuWUUUUUUWuuu...',
+    '..uuuuWWUUUUWWuuuu..',
+    '.uuuuuWWWWWWWWuuuuu.',
+    '.uuuuuWWWWWWWWuuuuu.',
+    '.uuuuuWWWWWWWWuuuuu.',
+]
+
+_NATALIA_PORTRAIT: Grid = [
+    '......hhhhhhhh......',
+    '....hhhhhhhhhhhh....',
+    '...hhhhhhhhhhhhhh...',
+    '...hhhhsssssshhhh...',
+    '..hhhsssssssssshhh..',
+    '..hhhshhsssshhshhh..',
+    '..hhhskksssskkshhh..',
+    '..hhhkWnksskWnkhhh..',
+    '..hhhskksssskkshhh..',
+    '..hhhssssSSsssshhh..',
+    '..hhhsssrrrrssshhh..',
+    '..hhhhsssssssshhhh..',
+    '..hhhhhsssssshhhhh..',
+    '..hhhhhhSSSShhhhhh..',
+    '.hhhhhnnSSSSnnhhhhh.',
+    '.hhhhnnnnnnnnnnhhhh.',
+    '.hhhnnnnnnnnnnnno.o.',
+    'hhhhnnnrnnnnnnnnoooo',
+    'hhhhnnryrnnnnnnnokok',
+    'hhhhnnnrgnnnnnnnoooo',
+]
+
+_WILLIANA_PORTRAIT: Grid = [
+    '.......WWrrWW.......',
+    '.......WrrrrW.......',
+    '......hWWrrWWh......',
+    '....hhhhhhhhhhhh....',
+    '...hhhhhsssssshhh...',
+    '...hhhssssssssshh...',
+    '...hhshhsssshhshhh..',
+    '...hhsWnssssWnshhh..',
+    '...hhssssSSsssshhh..',
+    '...hhssssSSsssshhh..',
+    '...hhsssmmmmssshhh..',
+    '...hhhsssssssshhhh..',
+    '...hhhhssssssshhhhh.',
+    '..hhhhhhSSSShhhhhhh.',
+    '.hhhhhWWSSSSWWhhhhhh',
+    '.hhhWWWaWWWWaWWhhhhh',
+    '.hhWWWWaWWWWaWWWhhhh',
+    'hhWWWWWWaaaaWWWWWhhh',
+    'hhWWWWWWWaaWWWWWWhhh',
+    'hhWWWWWWWaaWWWWWWhhh',
+]
+
+_ZE_VINICIUS_PORTRAIT: Grid = [
+    '....................',
+    '......hhhhhhhh......',
+    '.....hhhhhhhhhh.....',
+    '....hhhhhhhhhhhh....',
+    '....hsnnsssssssh....',
+    '....ssssssssnnss....',
+    '....aaaaassaaaaa....',
+    '....asWnaaaaWnsa....',
+    '....aaaaassaaaaa....',
+    '....sssssSSsssss....',
+    '...nnnnssSSssnnnn...',
+    '...nnnnnnnnnnnnnn...',
+    '...nnnnnmmmmnnnnn...',
+    '...nnnnnnnnnnnnnn...',
+    '....nnnnnnnnnnnn....',
+    '.....nnnnnnnnnn.....',
+    '..CCCCCnnnnnnCCCCC..',
+    '.CCCCCCCCCCCCCCCCCC.',
+    '.CCCcqcCCCCCCCCCCCC.',
+    '.CCCCCCCCCCCCCCCCCC.',
+]
+
+_FERNANDA_PORTRAIT: Grid = [
+    '......nnnnnnnn......',
+    '....nnnnnnnnnnnn....',
+    '...nnnnnnnnnnnnnn...',
+    '...nnnnssssssnnnn...',
+    '..nnnssssssssssnnn..',
+    '..nnnsnnssssnnsnnn..',
+    '..nnnsWhssssWhsnnn..',
+    '..nnnssssSSssssnnn..',
+    '..nnnssssSSssssnnn..',
+    '..nnnsrWWWWWWrsnnn..',
+    '..nnnssrrrrrrssnnn..',
+    '..nnnnssssssssnnnn..',
+    '.nnnnnnssssssnnnnnn.',
+    '.nnhnnnnSSSSnnnnhnn.',
+    '.nnnnhniSSSSinhnnnn.',
+    'nnnhnniiiiiiiinnhnnn',
+    'nnhnniiIiiiiIiinnhnn',
+    'nhnnniicIiiIciinnnhn',
+    'nnnhniiiIiiIiiinhnnn',
+    'nnnnniicIiiIciinnnnn',
+]
+
+# Paródia de D'Arby, o Apostador (JoJo's Bizarre Adventure).
+_DARBY_PORTRAIT: Grid = [
+    '....................',
+    '......hhhhhhhh......',
+    '....hhhhhhhhhhhh....',
+    '...gggggggggggggg...',
+    '..gGGGGGGGGGGGGGGg..',
+    '....hssssssssssh....',
+    '....shhsssssshhs....',
+    '....ssWnssssWnss....',
+    '....sssssSSsssss....',
+    '....sssssSSsssss....',
+    '....sssssssssmss....',
+    '....sssmmmmmmsss....',
+    '.....ssssssssss.....',
+    '......ssssssss......',
+    '.......SSSSSS.......',
+    '....RRRWWnnWWRRR....',
+    '..RRRRRRWWWWRRRRRR..',
+    '.RRRRRRRWWWWRRRWrWW.',
+    '.RRRRRRRWWWWRRWWrWr.',
+    '.RRRRRRRWWWWRRssss..',
+]
+
+# Paródia de Deadpool (Marvel): o mercenário tagarela.
+_DEADPINGA_PORTRAIT: Grid = [
+    '....................',
+    '...a..........a.....',
+    '....a..rrrrrr.a.....',
+    '.....arrrrrrrra.....',
+    '....rrrrrrrrrrrr....',
+    '....rrrrrrrrrrrr....',
+    '...rrnnnrrrrnnnrr...',
+    '...rnnWWnrrnWWnnr...',
+    '...rnnWWWnnWWWnnr...',
+    '...rrnnnnrrnnnnrr...',
+    '...rrrrrrrrrrrrrr...',
+    '....rrrrrRRrrrrr....',
+    '....rrrrrrrrrrrr....',
+    '.....rrrRRRRrrr.....',
+    '......rrrrrrrr......',
+    '........RRRR........',
+    '....nnrrrrrrrrnn....',
+    '..nnRrrrrnnrrrrRnn..',
+    '.nnnRrrrnnnnrrrRnnn.',
+    '.nnnRrrrrnnrrrrRnnn.',
+]
+
 PORTRAIT_EXPRESSIONS: dict[str, dict[str, dict[int, str]]] = {
     'barto': {
         'preocupado': {
@@ -336,6 +597,17 @@ PORTRAIT_EXPRESSIONS: dict[str, dict[str, dict[int, str]]] = {
 PORTRAITS: dict[str, Grid] = {
     'barto': _BARTO_PORTRAIT,
     'ovudo': _OVUDO_PORTRAIT,
+    'tsuneide': _TSUNEIDE_PORTRAIT,
+    'seu_madrugada': _SEU_MADRUGADA_PORTRAIT,
+    'tirion': _TIRION_PORTRAIT,
+    'caio': _CAIO_PORTRAIT,
+    'lucas': _LUCAS_PORTRAIT,
+    'natalia': _NATALIA_PORTRAIT,
+    'williana': _WILLIANA_PORTRAIT,
+    'ze_vinicius': _ZE_VINICIUS_PORTRAIT,
+    'fernanda': _FERNANDA_PORTRAIT,
+    'darby': _DARBY_PORTRAIT,
+    'deadpinga': _DEADPINGA_PORTRAIT,
 }
 
 # --- Ícones (16x16) ---------------------------------------------------------------
