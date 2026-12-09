@@ -32,6 +32,3 @@ convention = "google"
 [lint.flake8-annotations]
 allow-star-arg-any = false
 mypy-init-return = false
-
-[lint.per-file-ignores]
-"tests/**/*.py" = ["ANN", "D"]
