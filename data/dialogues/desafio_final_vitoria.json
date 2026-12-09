@@ -1,0 +1,28 @@
+{
+  "id_cena": "desafio_final_vitoria",
+  "proxima_cena": "bar_map",
+  "falas": [
+    {
+      "personagem": "Sr. Ovudo Dumpty",
+      "retrato": "ovudo",
+      "expressao": "serio",
+      "texto": "Impossível… a comanda… rasgada."
+    },
+    {
+      "personagem": "Deadpinga",
+      "retrato": "deadpinga",
+      "texto": "Spoiler: o Bartô ganha. Ops, tarde demais."
+    },
+    {
+      "personagem": "Caio",
+      "retrato": "caio",
+      "texto": "Sprint entregue! Retrospectiva amanhã, aqui no bar."
+    },
+    {
+      "personagem": "Bartô",
+      "retrato": "barto",
+      "expressao": "determinado",
+      "texto": "Comanda zerada! A saideira hoje é por minha conta. Pagando!"
+    }
+  ]
+}

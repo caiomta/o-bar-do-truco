@@ -19,11 +19,13 @@ from scenes.bar_map import (
     BAR_LAYOUT,
     INTERACTION_MARGIN,
     INTERACTION_TARGETS,
+    TABLE_DIALOGUES,
     BarMapScene,
     Interactable,
     Obstacle,
     Player,
 )
+from scenes.dialogue import DialogueScene
 
 
 class FakePressedKeys:
@@ -428,15 +430,25 @@ class BarMapSceneTests(unittest.TestCase):
 
                 manager.handle_events([e_event])
 
-                self.assertEqual(manager.current_state, target_state)
+                expected_context = {'event_id': event_id, 'source': SceneState.BAR_MAP.value}
+                dialogue_id = TABLE_DIALOGUES.get(event_id)
+                if dialogue_id is not None:
+                    # mesas abrem o diálogo de apresentação, que depois segue para o truco
+                    expected_state = SceneState.CUTSCENE
+                    expected_context = {
+                        'dialogue_id': dialogue_id,
+                        'next_state': target_state,
+                        'next_context': expected_context,
+                    }
+                else:
+                    expected_state = target_state
+
+                self.assertEqual(manager.current_state, expected_state)
                 self.assertEqual(manager.previous_state, SceneState.BAR_MAP)
                 target_scene = manager.current_scene
                 self.assertIsInstance(target_scene, RecordingScene)
                 assert isinstance(target_scene, RecordingScene)
-                self.assertEqual(
-                    target_scene.enter_calls[-1],
-                    {'event_id': event_id, 'source': SceneState.BAR_MAP.value},
-                )
+                self.assertEqual(target_scene.enter_calls[-1], expected_context)
 
     def test_returning_via_go_back_reuses_cached_bar_and_preserves_position(self) -> None:
         manager, scene = self._create_manager_with_bar()
@@ -447,12 +459,12 @@ class BarMapSceneTests(unittest.TestCase):
         saved_topleft = scene.player.rect.topleft
 
         manager.handle_events([pygame.event.Event(pygame.KEYDOWN, {'key': pygame.K_e})])
-        self.assertEqual(manager.current_state, SceneState.TRUCO)
+        self.assertEqual(manager.current_state, SceneState.CUTSCENE)
 
         manager.go_back({'resultado': 'vitoria'})
 
         self.assertEqual(manager.current_state, SceneState.BAR_MAP)
-        self.assertEqual(manager.previous_state, SceneState.TRUCO)
+        self.assertEqual(manager.previous_state, SceneState.CUTSCENE)
         self.assertIs(manager.current_scene, scene)
         self.assertEqual(scene.player.rect.topleft, saved_topleft)
         self.assertEqual(scene.last_context, {'resultado': 'vitoria'})
@@ -484,11 +496,11 @@ class BarMapSceneTests(unittest.TestCase):
 
         self._place_player_adjacent_left(scene.player, mesa.rect, gap=INTERACTION_MARGIN - 1)
         manager.handle_events([e_event])
-        self.assertEqual(manager.current_state, SceneState.TRUCO)
+        self.assertEqual(manager.current_state, SceneState.CUTSCENE)
         target_scene = manager.current_scene
         assert isinstance(target_scene, RecordingScene)
         self.assertEqual(
-            target_scene.enter_calls[-1],
+            target_scene.enter_calls[-1]['next_context'],
             {'event_id': 'mesa_2', 'source': SceneState.BAR_MAP.value},
         )
 
@@ -513,6 +525,33 @@ class BarMapSceneTests(unittest.TestCase):
         self.assertEqual(
             target_scene.enter_calls[-1],
             {'event_id': 'npc_bebado', 'source': SceneState.BAR_MAP.value},
+        )
+
+    def test_table_dialogue_leads_to_truco_with_table_context(self) -> None:
+        manager = SceneManager()
+        manager.register(SceneState.BAR_MAP, BarMapScene)
+        manager.register(SceneState.CUTSCENE, DialogueScene)
+        manager.register(SceneState.TRUCO, RecordingScene)
+        manager.change_scene(SceneState.BAR_MAP)
+        scene = manager.current_scene
+        assert isinstance(scene, BarMapScene) and scene.player is not None
+
+        mesa = next(obj for obj in scene.interactables if obj.event_id == 'mesa_3')
+        self._place_player_adjacent_left(scene.player, mesa.rect, gap=4)
+        manager.handle_events([pygame.event.Event(pygame.KEYDOWN, {'key': pygame.K_e})])
+
+        dialogue = manager.current_scene
+        assert isinstance(dialogue, DialogueScene) and dialogue.script is not None
+        self.assertEqual(dialogue.script.dialogue_id, 'mesa_3')
+
+        for _ in dialogue.script.lines:
+            dialogue.advance()
+
+        self.assertEqual(manager.current_state, SceneState.TRUCO)
+        truco = manager.current_scene
+        assert isinstance(truco, RecordingScene)
+        self.assertEqual(
+            truco.enter_calls[-1], {'event_id': 'mesa_3', 'source': SceneState.BAR_MAP.value}
         )
 
     def test_draw_renders_far_and_near_interactable_without_errors(self) -> None:

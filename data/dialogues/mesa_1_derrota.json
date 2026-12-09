@@ -1,0 +1,27 @@
+{
+  "id_cena": "mesa_1_derrota",
+  "proxima_cena": "bar_map",
+  "falas": [
+    {
+      "personagem": "Zé Vinicius",
+      "retrato": "ze_vinicius",
+      "texto": "VITÓRIA! Alguém me segura que eu vou chorar de emoção!"
+    },
+    {
+      "personagem": "Natalia",
+      "retrato": "natalia",
+      "texto": "Vestido estampado novo garantido. Obrigada, Bartô!"
+    },
+    {
+      "personagem": "Fernanda",
+      "retrato": "fernanda",
+      "texto": "Respira, Bartô. Paciência também ganha mão."
+    },
+    {
+      "personagem": "Bartô",
+      "retrato": "barto",
+      "expressao": "preocupado",
+      "texto": "Sem moeda dessa vez… mas eu volto."
+    }
+  ]
+}

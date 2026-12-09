@@ -1,0 +1,48 @@
+{
+  "id_cena": "mesa_1",
+  "proxima_cena": "truco",
+  "falas": [
+    {
+      "personagem": "Fernanda",
+      "retrato": "fernanda",
+      "texto": "Calma, Bartô. Olha o meu sinal antes de pedir truco."
+    },
+    {
+      "personagem": "Zé Vinicius",
+      "retrato": "ze_vinicius",
+      "texto": "TRUCO! E se não aceitar, eu desmaio aqui mesmo!"
+    },
+    {
+      "personagem": "Bartô",
+      "retrato": "barto",
+      "expressao": "preocupado",
+      "texto": "Zé, ainda nem deram as cartas."
+    },
+    {
+      "personagem": "Natalia",
+      "retrato": "natalia",
+      "texto": "Meu gato joga melhor que vocês dois, e ele nem tem polegar."
+    },
+    {
+      "personagem": "Natalia",
+      "retrato": "natalia",
+      "texto": "Essa carta combina com meu look, então vai ela mesmo."
+    },
+    {
+      "personagem": "Natalia",
+      "retrato": "natalia",
+      "texto": "Se eu ganhar, vai ter vestido estampado novo amanhã!"
+    },
+    {
+      "personagem": "Fernanda",
+      "retrato": "fernanda",
+      "texto": "Se eu piscar, é manilha. Se eu sorrir… é manilha também."
+    },
+    {
+      "personagem": "Bartô",
+      "retrato": "barto",
+      "expressao": "determinado",
+      "texto": "Truco é que nem amor: quem pede tem que aguentar. Embaralha!"
+    }
+  ]
+}

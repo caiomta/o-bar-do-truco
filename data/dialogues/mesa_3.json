@@ -1,0 +1,53 @@
+{
+  "id_cena": "mesa_3",
+  "proxima_cena": "truco",
+  "falas": [
+    {
+      "personagem": "Tsuneide",
+      "retrato": "tsuneide",
+      "texto": "Pede seis, Bartô. Eu nunca perco… quase nunca."
+    },
+    {
+      "personagem": "Seu Madrugada",
+      "retrato": "seu_madrugada",
+      "texto": "Só não peço seis porque… ninguém me pediu ainda."
+    },
+    {
+      "personagem": "Tirion Lannistrago",
+      "retrato": "tirion",
+      "texto": "Eu bebo e sei das cartas."
+    },
+    {
+      "personagem": "Tirion Lannistrago",
+      "retrato": "tirion",
+      "texto": "Um Lannistrago sempre paga suas dívidas… ao contrário de você, Bartô."
+    },
+    {
+      "personagem": "Bartô",
+      "retrato": "barto",
+      "expressao": "preocupado",
+      "texto": "Todo mundo nesse bar sabe da minha comanda?"
+    },
+    {
+      "personagem": "Seu Madrugada",
+      "retrato": "seu_madrugada",
+      "texto": "Quatorze meses de fiado, mas truco eu pago na hora!"
+    },
+    {
+      "personagem": "Tirion Lannistrago",
+      "retrato": "tirion",
+      "texto": "Sua parceira coçou o nariz. Ou é zap, ou é poeira."
+    },
+    {
+      "personagem": "Tsuneide",
+      "retrato": "tsuneide",
+      "texto": "Na última aposta eu perdi tudo. Hoje é dia de recuperar."
+    },
+    {
+      "personagem": "Bartô",
+      "retrato": "barto",
+      "expressao": "determinado",
+      "texto": "Então hoje a gente recupera junto. Dá as cartas!"
+    }
+  ]
+}

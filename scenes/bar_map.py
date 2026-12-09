@@ -58,6 +58,15 @@ INTERACTION_TARGETS: dict[str, SceneState] = {
     'npc_bebado': SceneState.CUTSCENE,
 }
 
+# roteiro (`data/dialogues/<id>.json`) exibido antes da partida de cada mesa.
+# Ao fim da partida, a cena de truco pode mostrar `<id>_vitoria` ou `<id>_derrota`.
+TABLE_DIALOGUES: dict[str, str] = {
+    'mesa_1': 'mesa_1',
+    'mesa_2': 'mesa_2',
+    'mesa_3': 'mesa_3',
+    'boss_ovudo': 'desafio_final',
+}
+
 _OBSTACLE_COLORS: dict[str, tuple[int, int, int]] = {
     'W': COLOR_WALL,
     'B': COLOR_COUNTER,
@@ -323,11 +332,28 @@ class BarMapScene(Scene):
             self._trigger_interaction(nearby)
 
     def _trigger_interaction(self, interactable: Interactable) -> None:
+        """Troca para a cena do objeto; mesas passam antes pelo diálogo de apresentação.
+
+        Nas mesas, o `previous_state` da cena de truco será `CUTSCENE`; por isso o
+        contexto leva `source`, para a partida voltar ao mapa com `change_scene`.
+        """
         context: SceneContext = {
             'event_id': interactable.event_id,
             'source': SceneState.BAR_MAP.value,
         }
-        self.manager.change_scene(interactable.target_state, context=context)
+        dialogue_id = TABLE_DIALOGUES.get(interactable.event_id)
+        if dialogue_id is None:
+            self.manager.change_scene(interactable.target_state, context=context)
+            return
+
+        self.manager.change_scene(
+            SceneState.CUTSCENE,
+            context={
+                'dialogue_id': dialogue_id,
+                'next_state': interactable.target_state,
+                'next_context': context,
+            },
+        )
 
     def update(self, dt: float) -> None:
         """Atualiza o estado da cena a cada frame.

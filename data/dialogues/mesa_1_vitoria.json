@@ -1,0 +1,27 @@
+{
+  "id_cena": "mesa_1_vitoria",
+  "proxima_cena": "bar_map",
+  "falas": [
+    {
+      "personagem": "Zé Vinicius",
+      "retrato": "ze_vinicius",
+      "texto": "Traição! O zap me abandonou na hora que eu mais precisava!"
+    },
+    {
+      "personagem": "Zé Vinicius",
+      "retrato": "ze_vinicius",
+      "texto": "Perdi… mas foi a derrota mais linda da história desse bar."
+    },
+    {
+      "personagem": "Fernanda",
+      "retrato": "fernanda",
+      "texto": "Paciência também ganha mão."
+    },
+    {
+      "personagem": "Bartô",
+      "retrato": "barto",
+      "expressao": "determinado",
+      "texto": "Moeda de bronze no bolso. Próxima mesa!"
+    }
+  ]
+}

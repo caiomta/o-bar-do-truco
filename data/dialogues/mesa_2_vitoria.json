@@ -1,0 +1,27 @@
+{
+  "id_cena": "mesa_2_vitoria",
+  "proxima_cena": "bar_map",
+  "falas": [
+    {
+      "personagem": "Lucas",
+      "retrato": "lucas",
+      "texto": "Perdi, mas de boa. Foi tudo no toque, Bartô."
+    },
+    {
+      "personagem": "Williana",
+      "retrato": "williana",
+      "texto": "Alta concedida. Pode seguir pra próxima mesa."
+    },
+    {
+      "personagem": "D'Arby Apostador",
+      "retrato": "darby",
+      "texto": "Bom! Apostei no cavalo certo."
+    },
+    {
+      "personagem": "Bartô",
+      "retrato": "barto",
+      "expressao": "determinado",
+      "texto": "Moeda de prata! Só falta uma."
+    }
+  ]
+}

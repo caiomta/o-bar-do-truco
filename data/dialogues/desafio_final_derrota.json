@@ -1,0 +1,28 @@
+{
+  "id_cena": "desafio_final_derrota",
+  "proxima_cena": "bar_map",
+  "falas": [
+    {
+      "personagem": "Sr. Ovudo Dumpty",
+      "retrato": "ovudo",
+      "expressao": "sorrindo",
+      "texto": "Ninguém quebra o Ovudo. Nem os cavalos do rei conseguiram."
+    },
+    {
+      "personagem": "Deadpinga",
+      "retrato": "deadpinga",
+      "texto": "Final ruim? Relaxa, sempre tem continuação."
+    },
+    {
+      "personagem": "Caio",
+      "retrato": "caio",
+      "texto": "Vai pro backlog. Próxima sprint a gente vira."
+    },
+    {
+      "personagem": "Bartô",
+      "retrato": "barto",
+      "expressao": "determinado",
+      "texto": "Essa comanda não vai me derrubar não, rapaz!"
+    }
+  ]
+}
