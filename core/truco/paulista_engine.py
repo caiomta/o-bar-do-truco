@@ -35,8 +35,8 @@ def _build_default_players() -> tuple[PlayerState, ...]:
     """Cria os quatro jogadores padrão da mesa 2v2 em sentido anti-horário."""
     return (
         PlayerState(
-            player_id='barto',
-            name='Bartô',
+            player_id='garto',
+            name='Gartô',
             team=TeamId.TEAM_A,
             seat=SeatPosition.BOTTOM,
             is_human=True,
