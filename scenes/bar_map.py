@@ -4,17 +4,18 @@ from __future__ import annotations
 
 import pygame
 
-from core.scene_manager import Scene, SceneContext, SceneManager, SceneState
-from core.setting import (
+from core.settings import PLAYER_SPEED, TILE_SIZE
+from scenes.manager import Scene, SceneContext, SceneManager, SceneState
+from ui.theme import (
     COLOR_BOSS,
     COLOR_COUNTER,
     COLOR_FLOOR,
     COLOR_NPC,
     COLOR_PLAYER,
     COLOR_TABLE,
+    COLOR_TEXT,
+    COLOR_TEXT_PROMPT,
     COLOR_WALL,
-    PLAYER_SPEED,
-    TILE_SIZE,
 )
 
 # estratégia escolhida: mapa via matriz/grid (20x11 tiles de 64px)
@@ -279,6 +280,8 @@ class BarMapScene(Scene):
             'event_id': interactable.event_id,
             'source': SceneState.BAR_MAP.value,
         }
+        if interactable.target_state is SceneState.CUTSCENE:
+            context['dialogue_id'] = 'introducao'
         self.manager.change_scene(interactable.target_state, context=context)
 
     def update(self, dt: float) -> None:
@@ -302,7 +305,7 @@ class BarMapScene(Scene):
         # desenha rótulos sobre os objetos interativos
         for obj in self.interactables:
             if isinstance(obj, Interactable):
-                label = self.font.render(obj.event_id, True, (255, 255, 255))
+                label = self.font.render(obj.event_id, True, COLOR_TEXT)
                 label_rect = label.get_rect(center=(obj.rect.centerx, obj.rect.top - 12))
                 surface.blit(label, label_rect)
 
@@ -312,6 +315,6 @@ class BarMapScene(Scene):
             prompt = self.font.render(
                 f'Pressione [E] para interagir ({nearby.event_id})',
                 True,
-                (255, 255, 0),
+                COLOR_TEXT_PROMPT,
             )
             surface.blit(prompt, (20, 688))

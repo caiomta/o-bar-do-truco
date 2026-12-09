@@ -32,21 +32,20 @@ from pathlib import Path
 
 import pygame
 
-from core.scene_manager import Scene, SceneContext, SceneManager, SceneState
-from core.setting import SCREEN_HEIGHT, SCREEN_WIDTH
+from core.settings import SCREEN_HEIGHT, SCREEN_WIDTH
 from data.dialogues.dialogue_loader import DialogueLine, DialogueScript, load_dialogue
-
-type ColorRGB = tuple[int, int, int]
-
-# TODO(#44): mover estas cores para `ui/theme.py` quando a reorganização chegar na `main`.
-COLOR_BACKGROUND: ColorRGB = (20, 16, 14)
-COLOR_BOX: ColorRGB = (30, 25, 25)
-COLOR_BOX_BORDER: ColorRGB = (230, 180, 90)
-COLOR_SPEAKER: ColorRGB = (230, 180, 90)
-COLOR_TEXT: ColorRGB = (255, 255, 255)
-COLOR_HINT: ColorRGB = (170, 170, 170)
-COLOR_BUTTON: ColorRGB = (60, 48, 40)
-COLOR_BUTTON_HOVER: ColorRGB = (95, 75, 55)
+from scenes.manager import Scene, SceneContext, SceneManager, SceneState
+from ui.theme import (
+    COLOR_DIALOGUE_BG,
+    COLOR_DIALOGUE_BORDER,
+    COLOR_DIALOGUE_BOX,
+    COLOR_DIALOGUE_BUTTON,
+    COLOR_DIALOGUE_BUTTON_HOVER,
+    COLOR_DIALOGUE_HINT,
+    COLOR_DIALOGUE_SPEAKER,
+    COLOR_TEXT,
+    ColorRGB,
+)
 
 # TODO(#45): trocar pelo utilitário de assets (`ui/assets_loader.py`) quando existir.
 PORTRAITS_DIR: Path = Path(__file__).resolve().parent.parent / 'assets' / 'portraits'
@@ -110,6 +109,8 @@ class DialogueLayout:
 def wrap_text(text: str, font: pygame.font.Font, max_width: int) -> list[str]:
     """Quebra `text` em linhas que cabem em `max_width` pixels com a fonte informada.
 
+    Preserva quebras de linha explícitas presentes no roteiro.
+
     Args:
         text: Texto a ser quebrado.
         font: Fonte usada para medir a largura de cada linha.
@@ -119,16 +120,21 @@ def wrap_text(text: str, font: pygame.font.Font, max_width: int) -> list[str]:
         Lista de linhas, na ordem de exibição.
     """
     lines: list[str] = []
-    current = ''
-    for word in text.split():
-        candidate = f'{current} {word}'.strip()
-        if current and font.size(candidate)[0] > max_width:
+    for paragraph in text.splitlines():
+        words = paragraph.split()
+        if not words:
+            lines.append('')
+            continue
+        current = ''
+        for word in words:
+            candidate = f'{current} {word}'.strip()
+            if current and font.size(candidate)[0] > max_width:
+                lines.append(current)
+                current = word
+            else:
+                current = candidate
+        if current:
             lines.append(current)
-            current = word
-        else:
-            current = candidate
-    if current:
-        lines.append(current)
     return lines
 
 
@@ -269,7 +275,7 @@ class DialogueScene(Scene):
         Args:
             surface: Superfície principal (1280x720).
         """
-        surface.fill(COLOR_BACKGROUND)
+        surface.fill(COLOR_DIALOGUE_BG)
         line = self.current_line
         if line is None or self.script is None:
             return
@@ -278,14 +284,14 @@ class DialogueScene(Scene):
         layout = self.layout
         mouse = pygame.mouse.get_pos()
 
-        pygame.draw.rect(surface, COLOR_BOX, layout.box, border_radius=12)
-        pygame.draw.rect(surface, COLOR_BOX_BORDER, layout.box, 2, border_radius=12)
+        pygame.draw.rect(surface, COLOR_DIALOGUE_BOX, layout.box, border_radius=12)
+        pygame.draw.rect(surface, COLOR_DIALOGUE_BORDER, layout.box, 2, border_radius=12)
 
         surface.blit(self._portrait_for(line), layout.portrait)
-        pygame.draw.rect(surface, COLOR_BOX_BORDER, layout.portrait, 2, border_radius=8)
+        pygame.draw.rect(surface, COLOR_DIALOGUE_BORDER, layout.portrait, 2, border_radius=8)
 
         text = layout.text_area
-        speaker = self._font_speaker.render(line.speaker, True, COLOR_SPEAKER)
+        speaker = self._font_speaker.render(line.speaker, True, COLOR_DIALOGUE_SPEAKER)
         surface.blit(speaker, text.topleft)
 
         y = text.y + 44
@@ -293,11 +299,11 @@ class DialogueScene(Scene):
             surface.blit(self._font_text.render(text_line, True, COLOR_TEXT), (text.x, y))
             y += self._font_text.get_linesize()
 
-        hint = self._font_hint.render(HINT_TEXT, True, COLOR_HINT)
+        hint = self._font_hint.render(HINT_TEXT, True, COLOR_DIALOGUE_HINT)
         surface.blit(hint, hint.get_rect(midleft=(text.x, layout.advance_button.centery)))
 
         progress = self._font_hint.render(
-            f'{self.index + 1}/{len(self.script.lines)}', True, COLOR_HINT
+            f'{self.index + 1}/{len(self.script.lines)}', True, COLOR_DIALOGUE_HINT
         )
         surface.blit(
             progress,
@@ -314,9 +320,9 @@ class DialogueScene(Scene):
         self, surface: pygame.Surface, rect: pygame.Rect, label: str, mouse: tuple[int, int]
     ) -> None:
         """Desenha um botão com destaque quando o mouse está sobre ele."""
-        color = COLOR_BUTTON_HOVER if rect.collidepoint(mouse) else COLOR_BUTTON
+        color = COLOR_DIALOGUE_BUTTON_HOVER if rect.collidepoint(mouse) else COLOR_DIALOGUE_BUTTON
         pygame.draw.rect(surface, color, rect, border_radius=8)
-        pygame.draw.rect(surface, COLOR_BOX_BORDER, rect, 2, border_radius=8)
+        pygame.draw.rect(surface, COLOR_DIALOGUE_BORDER, rect, 2, border_radius=8)
         text = self._font_button.render(label, True, COLOR_TEXT)
         surface.blit(text, text.get_rect(center=rect.center))
 

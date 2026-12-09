@@ -1,27 +1,82 @@
-"""Ponto de entrada do jogo."""
+"""Ponto de entrada do jogo O Bar do Truco."""
+
+from __future__ import annotations
 
 import pygame
 
-pygame.init()
+from core.game_state import GameState
+from core.settings import FPS, SCREEN_HEIGHT, SCREEN_WIDTH, TITLE
+from scenes.bar_map import BarMapScene
+from scenes.dialogue import DialogueScene
+from scenes.manager import SceneManager, SceneState
+from scenes.placeholders import PlaceholderScene
 
-WIDTH, HEIGHT = 1280, 720
-screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption('O Bar do Truco')
-clock = pygame.time.Clock()
 
-running = True
-while running:
-    dt = clock.tick(60) / 1000
+def _build_scene_manager(game_state: GameState) -> SceneManager:
+    """Instancia e registra todas as cenas disponíveis no gerenciador.
 
-    # Events
-    for event in pygame.event.get():
-        if event.type == pygame.QUIT:
-            running = False
+    Args:
+        game_state: Estado global compartilhado da campanha do jogador.
 
-    # Update
+    Returns:
+        Instância configurada de `SceneManager` com todas as cenas registradas.
+    """
+    manager = SceneManager(game_state=game_state)
+    manager.register(
+        SceneState.MAIN_MENU,
+        lambda m: PlaceholderScene(
+            m,
+            title='O Bar do Truco - Menu Inicial',
+            next_state=SceneState.BAR_MAP,
+        ),
+    )
+    manager.register(SceneState.BAR_MAP, BarMapScene)
+    manager.register(SceneState.CUTSCENE, DialogueScene)
+    manager.register(
+        SceneState.TRUCO,
+        lambda m: PlaceholderScene(m, title='Mesa de Truco 2v2 (Placeholder)'),
+    )
+    manager.register(
+        SceneState.INVENTORY,
+        lambda m: PlaceholderScene(m, title='Inventário (Placeholder)'),
+    )
+    manager.register(
+        SceneState.VICTORY,
+        lambda m: PlaceholderScene(m, title='Vitória! Dívida Perdoada'),
+    )
+    manager.register(
+        SceneState.DEFEAT,
+        lambda m: PlaceholderScene(m, title='Derrota - Tente Novamente'),
+    )
+    return manager
 
-    # Draw
-    screen.fill((255, 255, 255))
-    pygame.display.flip()
 
-pygame.quit()
+def main() -> None:
+    """Inicializa o Pygame, configura as cenas e executa o loop principal."""
+    pygame.init()
+    screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+    pygame.display.set_caption(TITLE)
+    clock = pygame.time.Clock()
+
+    game_state = GameState()
+    manager = _build_scene_manager(game_state)
+    manager.change_scene(SceneState.MAIN_MENU)
+
+    running = True
+    while running:
+        dt = clock.tick(FPS) / 1000.0
+        events = pygame.event.get()
+        for event in events:
+            if event.type == pygame.QUIT:
+                running = False
+
+        manager.handle_events(events)
+        manager.update(dt)
+        manager.draw(screen)
+        pygame.display.flip()
+
+    pygame.quit()
+
+
+if __name__ == '__main__':
+    main()
