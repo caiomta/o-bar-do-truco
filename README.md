@@ -31,15 +31,15 @@ $ python main.py
 
 ## 📖 A história
 
-Depois de 15 anos de casamento, a esposa de **Bartô** pediu a separação. Arrasado, ele foi afogar as mágoas no **Bar do Truco**, e em apenas um mês acumulou uma dívida de **R$ 5.000** entre bebidas de procedência altamente duvidosa, apostas e outras péssimas decisões.
+Depois de 15 anos de casamento, a esposa de **Gartô** pediu a separação. Arrasado, ele foi afogar as mágoas no **Bar do Truco**, e em apenas um mês acumulou uma dívida de **R$ 5.000** entre bebidas de procedência altamente duvidosa, apostas e outras péssimas decisões.
 
-Até que o telefone tocou: era a ex-esposa, querendo reconciliar. Só que agora Bartô está lascado. Como contar sobre a dívida sem perder de vez a chance de reatar?
+Até que o telefone tocou: era a ex-esposa, querendo reconciliar. Só que agora Gartô está lascado. Como contar sobre a dívida sem perder de vez a chance de reatar?
 
-Em desespero, Bartô desabafou com quem estivesse por perto, e a história chegou aos ouvidos do dono do bar, **Sr. Ovudo Dumpty**, um ovo muito malandro que não resiste a um bom desafio. A proposta foi simples:
+Em desespero, Gartô desabafou com quem estivesse por perto, e a história chegou aos ouvidos do dono do bar, **Sr. Ovudo Dumpty**, um ovo muito malandro que não resiste a um bom desafio. A proposta foi simples:
 
 > **Vença as 3 mesas, cada uma com adversários inusitados, e depois enfrente o próprio Ovudo Dumpty no desafio final. Se ganhar, a dívida será perdoada.**
 
-Ajude Bartô a limpar o nome e voltar para os braços da amada!
+Ajude Gartô a limpar o nome e voltar para os braços da amada!
 
 ---
 
@@ -47,10 +47,10 @@ Ajude Bartô a limpar o nome e voltar para os braços da amada!
 
 O jogo é dividido em duas partes que se alternam:
 
-1. **Exploração do bar:** o jogador controla Bartô pelo salão do bar...
-2. **Partidas de truco:** Os níveis do jogo consistem nas mesas de truco. Ao chegar em uma mesa, Bartô enfrenta os adversários daquela mesa. Os itens coletados podem dar vantagens durante a partida.
+1. **Exploração do bar:** o jogador controla Gartô pelo salão do bar...
+2. **Partidas de truco:** Os níveis do jogo consistem nas mesas de truco. Ao chegar em uma mesa, Gartô enfrenta os adversários daquela mesa. Os itens coletados podem dar vantagens durante a partida.
 
-Vencendo os 3 primeiros níveis, Bartô chega ao **desafio final** contra o dono do bar.
+Vencendo os 3 primeiros níveis, Gartô chega ao **desafio final** contra o dono do bar.
 
 ### 🪑 As mesas
 

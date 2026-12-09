@@ -1,21 +1,33 @@
-"""Cena principal de exploração do Bar do Truco."""
+"""Cena principal de exploração, progressão por moedas e controles do Bar do Truco."""
 
 from __future__ import annotations
 
 import pygame
 
-from core.game_state import REQUIRED_BOSS_COINS, GameState
-from core.scene_manager import Scene, SceneContext, SceneManager, SceneState
-from core.setting import (
+from core.settings import PLAYER_SPEED, SCREEN_WIDTH, TILE_SIZE
+from data.items import PRELIMINARY_TABLES
+from scenes.manager import Scene, SceneContext, SceneManager, SceneState
+from ui.theme import (
     COLOR_BOSS,
+    COLOR_BOSS_LOCKED,
     COLOR_COUNTER,
+    COLOR_ERROR,
     COLOR_FLOOR,
+    COLOR_HUD_BG,
+    COLOR_HUD_BORDER,
+    COLOR_HUD_BUTTON,
+    COLOR_HUD_BUTTON_HOVER,
     COLOR_NPC,
     COLOR_PLAYER,
+    COLOR_SHADOW,
+    COLOR_SUCCESS,
     COLOR_TABLE,
+    COLOR_TABLE_DEFEATED,
+    COLOR_TEXT,
+    COLOR_TEXT_HIGHLIGHT,
+    COLOR_TEXT_MUTED,
+    COLOR_TEXT_PROMPT,
     COLOR_WALL,
-    PLAYER_SPEED,
-    TILE_SIZE,
 )
 
 # estratégia escolhida: mapa via matriz/grid (20x11 tiles de 64px)
@@ -23,9 +35,9 @@ BAR_LAYOUT = [
     'WWWWWWWWWWWWWWWWWWWW',
     'W..BBBBBBBB...W....W',  # B = Balcão | Área direita reservada ao Boss
     'W.............W....W',
-    'W..1.......2..W..O.W',  # 1, 2, 3 = Mesas livres | O = Sr. Ovudo Dumpty
+    'W..1.......2..W..O.W',  # 1, 2, 3 = Mesas livres | O = Sr. Ovudo Dumpty (Boss)
     'W.............W....W',
-    'W........P.........W',  # P = Bartô Galeno (Player)
+    'W........P.........W',  # P = Gartô Baleno (Player)
     'W..................W',
     'W..3..........W....W',
     'W.............W....W',
@@ -36,6 +48,10 @@ BAR_LAYOUT = [
 INTERACTION_MARGIN = 12
 TARGET_REACHED_THRESHOLD = 6.0
 FEEDBACK_DURATION = 2.5
+REQUIRED_BOSS_COINS = len(PRELIMINARY_TABLES)
+
+HUD_BAR_HEIGHT = TILE_SIZE
+INVENTORY_BUTTON_RECT = pygame.Rect(SCREEN_WIDTH - 180, 12, 160, 40)
 
 INTERACTION_TARGETS: dict[str, SceneState] = {
     'mesa_1': SceneState.TRUCO,
@@ -44,6 +60,26 @@ INTERACTION_TARGETS: dict[str, SceneState] = {
     'boss_ovudo': SceneState.TRUCO,
     'npc_bebado': SceneState.CUTSCENE,
 }
+
+INTERACTION_LABELS: dict[str, str] = {
+    'mesa_1': 'Mesa 1',
+    'mesa_2': 'Mesa 2',
+    'mesa_3': 'Mesa 3',
+    'boss_ovudo': 'Sr. Ovudo Dumpty',
+    'npc_bebado': 'NPC Bêbado',
+}
+
+TABLE_NUMBERS: dict[str, int] = {
+    'mesa_1': 1,
+    'mesa_2': 2,
+    'mesa_3': 3,
+}
+
+COLLECTIBLE_HUD_SPECS: tuple[tuple[str, str], ...] = (
+    ('xray_glasses', 'Óculos (Revelação)'),
+    ('house_cachaca', 'Cachaça (Blefe)'),
+    ('marked_deck', 'Baralho (Vira)'),
+)
 
 _OBSTACLE_COLORS: dict[str, tuple[int, int, int]] = {
     'W': COLOR_WALL,
@@ -107,15 +143,27 @@ class Interactable(Obstacle):
             height: Altura do objeto em pixels.
             color: Cor RGB usada para preencher a superfície do objeto.
             event_id: Identificador do evento enviado no contexto da transição.
-            target_state: Estado de destino no ``SceneManager`` ao interagir.
+            target_state: Estado de destino no `SceneManager` ao interagir.
         """
         super().__init__(x, y, width, height, color)
+        self.base_color: tuple[int, int, int] = color
+        self._current_color: tuple[int, int, int] = color
         self.event_id: str = event_id
         self.target_state: SceneState = target_state
 
+    def set_color(self, color: tuple[int, int, int]) -> None:
+        """Atualiza a cor de preenchimento da superfície caso ela tenha mudado.
+
+        Args:
+            color: Nova cor RGB para o objeto interativo.
+        """
+        if color != self._current_color:
+            self._current_color = color
+            self.image.fill(color)
+
 
 class Player(pygame.sprite.Sprite):
-    """Protagonista Bartô Galeno com movimentação híbrida (teclado e mouse)."""
+    """Protagonista Gartô Baleno com movimentação híbrida (teclado e mouse)."""
 
     def __init__(self, x: int, y: int) -> None:
         """Inicializa o protagonista na posição inicial do mapa.
@@ -136,7 +184,7 @@ class Player(pygame.sprite.Sprite):
         """Define um destino em pixels para movimentação por clique do mouse.
 
         Args:
-            target: Coordenadas ``(x, y)`` do ponto clicado na tela.
+            target: Coordenadas `(x, y)` do ponto clicado na tela.
         """
         self.move_target = pygame.math.Vector2(target)
 
@@ -214,22 +262,16 @@ class Player(pygame.sprite.Sprite):
 class BarMapScene(Scene):
     """Cena principal de exploração, progressão por moedas e controles do bar."""
 
-    def __init__(
-        self,
-        manager: SceneManager,
-        game_state: GameState | None = None,
-    ) -> None:
-        """Inicializa grupos de sprites, estado global e constrói o layout do bar.
+    def __init__(self, manager: SceneManager) -> None:
+        """Inicializa grupos de sprites, fontes, HUD e constrói o layout do bar.
 
         Args:
-            manager: Instância do ``SceneManager`` responsável pelas transições.
-            game_state: Estado global opcional com moedas e mesas vencidas.
+            manager: Instância do `SceneManager` responsável pelas transições.
         """
         super().__init__(manager)
         if not pygame.font.get_init():
             pygame.font.init()
 
-        self.game_state: GameState = game_state if game_state is not None else GameState()
         self.walls = pygame.sprite.Group()
         self.interactables = pygame.sprite.Group()
         self.all_sprites = pygame.sprite.Group()
@@ -237,10 +279,14 @@ class BarMapScene(Scene):
         self.pending_interactable: Interactable | None = None
         self.last_context: SceneContext = {}
         self.feedback_message: str = ''
+        self.feedback_color: tuple[int, int, int] = COLOR_ERROR
         self.feedback_timer: float = 0.0
+        self.inventory_button_rect: pygame.Rect = INVENTORY_BUTTON_RECT.copy()
         self.font = pygame.font.SysFont('arial', 16, bold=True)
-        self.hud_font = pygame.font.SysFont('arial', 20, bold=True)
+        self.hud_font = pygame.font.SysFont('arial', 18, bold=True)
+        self.hud_items_font = pygame.font.SysFont('arial', 15, bold=True)
         self._build_map()
+        self._sync_interactable_visuals()
 
     def _build_map(self) -> None:
         for row_idx, row in enumerate(BAR_LAYOUT):
@@ -270,20 +316,52 @@ class BarMapScene(Scene):
                     self.player = Player(x, y)
                     self.all_sprites.add(self.player)
 
+    def _get_table_number(self, event_id: str) -> int | None:
+        return TABLE_NUMBERS.get(event_id)
+
+    def _is_table_defeated(self, event_id: str) -> bool:
+        table_number = self._get_table_number(event_id)
+        if table_number is None:
+            return False
+        return self.game_state.is_table_defeated(table_number)
+
+    def _sync_interactable_visuals(self) -> None:
+        for obj in self.interactables:
+            if not isinstance(obj, Interactable):
+                continue
+            if self._is_table_defeated(obj.event_id):
+                obj.set_color(COLOR_TABLE_DEFEATED)
+            elif obj.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked:
+                obj.set_color(COLOR_BOSS_LOCKED)
+            else:
+                obj.set_color(obj.base_color)
+
     def on_enter(self, context: SceneContext | None = None) -> None:
-        """Registra contexto recebido e contabiliza vitória se retornou de mesa.
+        """Registra o contexto recebido e sincroniza vitórias retornadas de mesas.
 
         Args:
             context: Dados opcionais da transição recebidos pelo gerenciador.
         """
         self.last_context = dict(context) if context is not None else {}
         won = self.last_context.get('won') is True
-        event_id = self.last_context.get('event_id')
-        if won and isinstance(event_id, str):
-            if self.game_state.record_table_victory(event_id):
+        raw_table_id = self.last_context.get('table_id') or self.last_context.get('event_id')
+
+        if won and isinstance(raw_table_id, str):
+            table_number = self._get_table_number(raw_table_id)
+            if table_number is not None and not self.game_state.is_table_defeated(table_number):
+                reward = self.game_state.record_table_victory(table_number)
+                table_label = INTERACTION_LABELS.get(raw_table_id, raw_table_id)
+                reward_suffix = f' (+{reward.name})' if reward is not None else ''
                 self._set_feedback(
-                    f'Vitória na {event_id}! Moedas: {self.game_state.coins}/{REQUIRED_BOSS_COINS}'
+                    f'Vitória na {table_label}! Moedas: '
+                    f'{self.game_state.coins}/{REQUIRED_BOSS_COINS}{reward_suffix}',
+                    is_error=False,
                 )
+            elif raw_table_id == 'boss_ovudo' and not self.game_state.boss_defeated:
+                self.game_state.record_boss_victory()
+                self._set_feedback('Sr. Ovudo Dumpty derrotado!', is_error=False)
+
+        self._sync_interactable_visuals()
 
     def on_exit(self) -> None:
         """Executa limpeza leve ao sair da cena preservando a posição do jogador."""
@@ -292,7 +370,7 @@ class BarMapScene(Scene):
             self.player.clear_move_target()
 
     def handle_events(self, events: list[pygame.event.Event]) -> None:
-        """Processa eventos de teclado (E/Enter) e clique do mouse.
+        """Processa eventos de teclado (E/Enter/I) e clique do mouse.
 
         Args:
             events: Lista de eventos coletados pelo loop principal do Pygame.
@@ -301,8 +379,20 @@ class BarMapScene(Scene):
             if event.type == pygame.KEYDOWN:
                 if event.key in {pygame.K_e, pygame.K_RETURN, pygame.K_KP_ENTER}:
                     self._check_interaction()
+                elif event.key == pygame.K_i:
+                    self._open_inventory()
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                self._handle_mouse_click(event.pos)
+                if self.inventory_button_rect.collidepoint(event.pos):
+                    self._open_inventory()
+                elif event.pos[1] >= HUD_BAR_HEIGHT:
+                    self._handle_mouse_click(event.pos)
+
+    def _open_inventory(self) -> None:
+        context: SceneContext = {
+            'source': SceneState.BAR_MAP.value,
+            'coins': self.game_state.coins,
+        }
+        self.manager.change_scene(SceneState.INVENTORY, context=context)
 
     def _handle_mouse_click(self, mouse_pos: tuple[int, int]) -> None:
         if self.player is None:
@@ -357,8 +447,9 @@ class BarMapScene(Scene):
     def _get_hovered_interactable(self) -> Interactable | None:
         return self._get_interactable_at(pygame.mouse.get_pos())
 
-    def _set_feedback(self, message: str) -> None:
+    def _set_feedback(self, message: str, *, is_error: bool = True) -> None:
         self.feedback_message = message
+        self.feedback_color = COLOR_ERROR if is_error else COLOR_SUCCESS
         self.feedback_timer = FEEDBACK_DURATION
 
     def _check_interaction(self) -> None:
@@ -367,10 +458,16 @@ class BarMapScene(Scene):
             self._trigger_interaction(nearby)
 
     def _trigger_interaction(self, interactable: Interactable) -> None:
+        if self._is_table_defeated(interactable.event_id):
+            table_label = INTERACTION_LABELS.get(interactable.event_id, interactable.event_id)
+            self._set_feedback(f'{table_label} já foi vencida! Escolha outra mesa.', is_error=True)
+            return
+
         if interactable.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked:
             self._set_feedback(
                 f'Sr. Ovudo Dumpty bloqueado! Colete {REQUIRED_BOSS_COINS} moedas '
-                f'({self.game_state.coins}/{REQUIRED_BOSS_COINS}).'
+                f'({self.game_state.coins}/{REQUIRED_BOSS_COINS}).',
+                is_error=True,
             )
             return
 
@@ -380,7 +477,65 @@ class BarMapScene(Scene):
             'coins': self.game_state.coins,
             'defeated_tables': sorted(self.game_state.defeated_tables),
         }
+        if interactable.target_state is SceneState.TRUCO:
+            context['table_id'] = interactable.event_id
+            table_number = self._get_table_number(interactable.event_id)
+            if table_number is not None:
+                self.game_state.current_table = table_number
+                context['table_number'] = table_number
+        elif interactable.target_state is SceneState.CUTSCENE:
+            context['dialogue_id'] = 'introducao'
+
         self.manager.change_scene(interactable.target_state, context=context)
+
+    def _format_collectibles_hud(self) -> str:
+        parts: list[str] = []
+        for item_id, label in COLLECTIBLE_HUD_SPECS:
+            count = 1 if self.game_state.inventory.get_item(item_id) is not None else 0
+            parts.append(f'{label}: {count}/1')
+        return ' | '.join(parts)
+
+    def _draw_top_hud(self, surface: pygame.Surface) -> None:
+        hud_bar = pygame.Rect(0, 0, SCREEN_WIDTH, HUD_BAR_HEIGHT)
+        pygame.draw.rect(surface, COLOR_HUD_BG, hud_bar)
+        pygame.draw.line(
+            surface,
+            COLOR_HUD_BORDER,
+            (0, HUD_BAR_HEIGHT - 1),
+            (SCREEN_WIDTH, HUD_BAR_HEIGHT - 1),
+            2,
+        )
+
+        # Progresso de moedas (esquerda)
+        coins_text = f'Moedas: {self.game_state.coins}/{REQUIRED_BOSS_COINS}'
+        if self.game_state.is_boss_unlocked:
+            coins_text += ' (Boss Liberado!)'
+        hud_color = COLOR_TEXT_HIGHLIGHT if self.game_state.is_boss_unlocked else COLOR_TEXT
+        hud_shadow = self.hud_font.render(coins_text, True, COLOR_SHADOW)
+        hud_surface = self.hud_font.render(coins_text, True, hud_color)
+        coins_y = (HUD_BAR_HEIGHT - hud_surface.get_height()) // 2
+        surface.blit(hud_shadow, (22, coins_y + 2))
+        surface.blit(hud_surface, (20, coins_y))
+
+        # Contador de coletáveis por tipo (centro)
+        items_text = self._format_collectibles_hud()
+        items_surface = self.hud_items_font.render(items_text, True, COLOR_TEXT_MUTED)
+        center_area_left = 300
+        center_area_right = self.inventory_button_rect.left - 16
+        items_rect = items_surface.get_rect(
+            center=((center_area_left + center_area_right) // 2, HUD_BAR_HEIGHT // 2),
+        )
+        surface.blit(items_surface, items_rect)
+
+        # Botão clicável [I] Inventário (direita)
+        mouse_pos = pygame.mouse.get_pos()
+        is_btn_hovered = self.inventory_button_rect.collidepoint(mouse_pos)
+        btn_color = COLOR_HUD_BUTTON_HOVER if is_btn_hovered else COLOR_HUD_BUTTON
+        pygame.draw.rect(surface, btn_color, self.inventory_button_rect, border_radius=6)
+        pygame.draw.rect(surface, COLOR_HUD_BORDER, self.inventory_button_rect, 2, border_radius=6)
+        btn_label = self.font.render('[I] Inventário', True, COLOR_TEXT)
+        btn_label_rect = btn_label.get_rect(center=self.inventory_button_rect.center)
+        surface.blit(btn_label, btn_label_rect)
 
     def update(self, dt: float) -> None:
         """Atualiza movimentação, interação pendente por mouse e temporizadores.
@@ -406,11 +561,12 @@ class BarMapScene(Scene):
                     self.pending_interactable = None
 
     def draw(self, surface: pygame.Surface) -> None:
-        """Renderiza o bar, HUD de moedas, marcadores de vitória e avisos.
+        """Renderiza o bar, HUD de moedas/coletáveis, marcadores de vitória e avisos.
 
         Args:
             surface: Superfície principal onde a cena será desenhada.
         """
+        self._sync_interactable_visuals()
         surface.fill(COLOR_FLOOR)
         self.all_sprites.draw(surface)
 
@@ -422,7 +578,7 @@ class BarMapScene(Scene):
         if self.player is not None and self.player.move_target is not None:
             tx = round(self.player.move_target.x)
             ty = round(self.player.move_target.y)
-            pygame.draw.circle(surface, (255, 255, 255), (tx, ty), 6, 2)
+            pygame.draw.circle(surface, COLOR_TEXT, (tx, ty), 6, 2)
 
         # desenha rótulos, status e contorno de destaque nos objetos interativos
         for obj in self.interactables:
@@ -430,50 +586,56 @@ class BarMapScene(Scene):
                 is_boss_locked = (
                     obj.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked
                 )
-                is_defeated = self.game_state.is_table_defeated(obj.event_id)
+                is_defeated = self._is_table_defeated(obj.event_id)
 
                 if obj is highlighted:
-                    border_color = (255, 90, 90) if is_boss_locked else (255, 255, 0)
+                    if is_boss_locked:
+                        border_color = COLOR_ERROR
+                    elif is_defeated:
+                        border_color = COLOR_TEXT_MUTED
+                    else:
+                        border_color = COLOR_TEXT_PROMPT
                     pygame.draw.rect(surface, border_color, obj.rect.inflate(6, 6), 3)
 
+                display_name = INTERACTION_LABELS.get(obj.event_id, obj.event_id)
                 suffix = ' [VENCIDA]' if is_defeated else (' [TRANCADO]' if is_boss_locked else '')
-                label = self.font.render(f'{obj.event_id}{suffix}', True, (255, 255, 255))
+                label = self.font.render(f'{display_name}{suffix}', True, COLOR_TEXT)
                 label_rect = label.get_rect(center=(obj.rect.centerx, obj.rect.top - 12))
                 surface.blit(label, label_rect)
 
-        # HUD de progressão de moedas no topo
-        coins_text = f'Moedas: {self.game_state.coins}/{REQUIRED_BOSS_COINS}'
-        if self.game_state.is_boss_unlocked:
-            coins_text += ' (Boss Liberado!)'
-        hud_color = (255, 215, 0) if self.game_state.is_boss_unlocked else (255, 255, 255)
-
-        hud_shadow = self.hud_font.render(
-            coins_text, True, (0, 0, 0)
-        )  # sombreado pra melhorar o contraste
-        hud_surface = self.hud_font.render(coins_text, True, hud_color)
-        surface.blit(hud_shadow, (22, 18))
-        surface.blit(hud_surface, (20, 16))
+        self._draw_top_hud(surface)
 
         # exibe feedback de bloqueio/vitória ou instrução de interação no rodapé
         if self.feedback_message:
-            feedback_surface = self.font.render(self.feedback_message, True, (255, 120, 120))
+            feedback_surface = self.font.render(self.feedback_message, True, self.feedback_color)
             surface.blit(feedback_surface, (20, 688))
         elif nearby is not None:
+            nearby_name = INTERACTION_LABELS.get(nearby.event_id, nearby.event_id)
             if nearby.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked:
                 prompt_text = (
-                    f'Boss trancado ({self.game_state.coins}/{REQUIRED_BOSS_COINS} moedas) - '
-                    'Pressione [E/Enter] ou clique'
+                    f'{nearby_name} trancado ({self.game_state.coins}/{REQUIRED_BOSS_COINS} '
+                    'moedas) - Pressione [E/Enter] ou clique'
                 )
-                prompt_color = (255, 120, 120)
+                prompt_color = COLOR_ERROR
+            elif self._is_table_defeated(nearby.event_id):
+                prompt_text = f'{nearby_name} já foi vencida'
+                prompt_color = COLOR_TEXT_MUTED
             else:
-                prompt_text = f'Pressione [E/Enter] ou clique para interagir ({nearby.event_id})'
-                prompt_color = (255, 255, 0)
+                prompt_text = f'Pressione [E/Enter] ou clique para interagir ({nearby_name})'
+                prompt_color = COLOR_TEXT_PROMPT
             prompt = self.font.render(prompt_text, True, prompt_color)
             surface.blit(prompt, (20, 688))
         elif hovered is not None:
+            hovered_name = INTERACTION_LABELS.get(hovered.event_id, hovered.event_id)
+            if hovered.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked:
+                hint_color = COLOR_ERROR
+            elif self._is_table_defeated(hovered.event_id):
+                hint_color = COLOR_TEXT_MUTED
+            else:
+                hint_color = COLOR_TEXT_PROMPT
             hint = self.font.render(
-                f'Clique ou aproxime-se e pressione [E/Enter] ({hovered.event_id})',
+                f'Clique ou aproxime-se e pressione [E/Enter] ({hovered_name})',
                 True,
-                (255, 255, 0),
+                hint_color,
             )
             surface.blit(hint, (20, 688))
