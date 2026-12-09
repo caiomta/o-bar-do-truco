@@ -66,7 +66,7 @@ $ python main.py
 
 ## 📖 A história
 
-Depois de 15 anos de casamento, a esposa de **Gartô** pediu a separação. Arrasado, ele foi afogar as mágoas no **Bar do Truco**, e em apenas um mês acumulou uma dívida de **R$ 5.000** entre bebidas de procedência altamente duvidosa, apostas e outras péssimas decisões.
+Depois de 15 anos de casamento, a esposa de **Gartô Baleno** pediu a separação. Arrasado, ele foi afogar as mágoas no **Bar do Truco**, e em apenas um mês acumulou uma dívida de **R$ 5.000** entre bebidas de procedência altamente duvidosa, apostas e outras péssimas decisões.
 
 Até que o telefone tocou: era a ex-esposa, querendo reconciliar. Só que agora Gartô está lascado. Como contar sobre a dívida sem perder de vez a chance de reatar?
 
