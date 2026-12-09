@@ -23,18 +23,16 @@ from __future__ import annotations
 
 import pygame
 
-from core.scene_manager import Scene, SceneContext, SceneManager, SceneState
 from data.dialogues.dialogue_loader import DialogueLine, DialogueScript, load_dialogue
-
-type ColorRGB = tuple[int, int, int]
-
-# TODO(#44): mover estas cores para `ui/theme.py` quando a reorganização chegar na `main`.
-COLOR_BACKGROUND: ColorRGB = (20, 16, 14)
-COLOR_BOX: ColorRGB = (30, 25, 25)
-COLOR_BOX_BORDER: ColorRGB = (230, 180, 90)
-COLOR_SPEAKER: ColorRGB = (230, 180, 90)
-COLOR_TEXT: ColorRGB = (255, 255, 255)
-COLOR_HINT: ColorRGB = (170, 170, 170)
+from scenes.manager import Scene, SceneContext, SceneManager, SceneState
+from ui.theme import (
+    COLOR_DIALOGUE_BG,
+    COLOR_DIALOGUE_BORDER,
+    COLOR_DIALOGUE_BOX,
+    COLOR_DIALOGUE_HINT,
+    COLOR_DIALOGUE_SPEAKER,
+    COLOR_TEXT,
+)
 
 BOX_MARGIN = 40
 BOX_HEIGHT = 200
@@ -167,7 +165,7 @@ class DialogueScene(Scene):
         Args:
             surface: Superfície principal (1280x720).
         """
-        surface.fill(COLOR_BACKGROUND)
+        surface.fill(COLOR_DIALOGUE_BG)
         line = self.current_line
         if line is None or self.script is None:
             return
@@ -179,11 +177,11 @@ class DialogueScene(Scene):
             width - 2 * BOX_MARGIN,
             BOX_HEIGHT,
         )
-        pygame.draw.rect(surface, COLOR_BOX, box, border_radius=12)
-        pygame.draw.rect(surface, COLOR_BOX_BORDER, box, 2, border_radius=12)
+        pygame.draw.rect(surface, COLOR_DIALOGUE_BOX, box, border_radius=12)
+        pygame.draw.rect(surface, COLOR_DIALOGUE_BORDER, box, 2, border_radius=12)
 
         x = box.x + BOX_PADDING
-        speaker = self._font_speaker.render(line.speaker, True, COLOR_SPEAKER)
+        speaker = self._font_speaker.render(line.speaker, True, COLOR_DIALOGUE_SPEAKER)
         surface.blit(speaker, (x, box.y + 18))
 
         y = box.y + 64
@@ -193,7 +191,7 @@ class DialogueScene(Scene):
 
         progress = f'{self.index + 1}/{len(self.script.lines)}'
         hint = self._font_hint.render(
-            f'{progress}   Espaço / Enter / Clique para continuar', True, COLOR_HINT
+            f'{progress}   Espaço / Enter / Clique para continuar', True, COLOR_DIALOGUE_HINT
         )
         surface.blit(hint, hint.get_rect(bottomright=(box.right - 16, box.bottom - 12)))
 

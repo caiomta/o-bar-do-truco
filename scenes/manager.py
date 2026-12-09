@@ -8,6 +8,8 @@ from enum import Enum
 
 import pygame
 
+from core.game_state import GameState
+
 
 class SceneState(Enum):
     """Estados oficiais suportados pelo gerenciador de cenas."""
@@ -35,6 +37,11 @@ class Scene(ABC):
             manager: Instância do `SceneManager` responsável pelas transições.
         """
         self.manager: SceneManager = manager
+
+    @property
+    def game_state(self) -> GameState:
+        """Retorna a instância compartilhada de `GameState` do gerenciador."""
+        return self.manager.game_state
 
     @abstractmethod
     def handle_events(self, events: list[pygame.event.Event]) -> None:
@@ -76,13 +83,19 @@ class Scene(ABC):
 class SceneManager:
     """Máquina de estados finitos responsável por alternar entre cenas."""
 
-    def __init__(self) -> None:
-        """Inicializa o gerenciador sem cenas registradas ou ativas."""
+    def __init__(self, game_state: GameState | None = None) -> None:
+        """Inicializa o gerenciador sem cenas registradas ou ativas.
+
+        Args:
+            game_state: Estado global compartilhado entre as cenas. Se omitido,
+                uma nova instância de `GameState` é criada automaticamente.
+        """
         self._factories: dict[SceneState, SceneFactory] = {}
         self._instances: dict[SceneState, Scene] = {}
         self._current_state: SceneState | None = None
         self._current_scene: Scene | None = None
         self._previous_state: SceneState | None = None
+        self._game_state: GameState = game_state if game_state is not None else GameState()
 
     @property
     def current_state(self) -> SceneState | None:
@@ -98,6 +111,11 @@ class SceneManager:
     def previous_state(self) -> SceneState | None:
         """Retorna o último estado distinto visitado antes do estado atual."""
         return self._previous_state
+
+    @property
+    def game_state(self) -> GameState:
+        """Retorna o estado global compartilhado da campanha."""
+        return self._game_state
 
     def register(self, state: SceneState, factory: SceneFactory) -> None:
         """Registra a fábrica responsável por instanciar a cena de um estado.
