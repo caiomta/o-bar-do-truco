@@ -334,10 +334,7 @@ class PaulistaTrucoEngine:
                 dupla solicitante ou se a resposta for inválida.
         """
         bet = self._state.round_state.bet
-        if (
-            self._state.phase is not MatchPhase.AWAITING_TRUCO_RESPONSE
-            or not bet.awaiting_response
-        ):
+        if self._state.phase is not MatchPhase.AWAITING_TRUCO_RESPONSE or not bet.awaiting_response:
             raise ValueError('No truco request is awaiting response.')
 
         responder = self._state.get_player(player_id)
@@ -526,10 +523,7 @@ class PaulistaTrucoEngine:
         """
         _ = context
         bet = self._state.round_state.bet
-        if (
-            self._state.phase is not MatchPhase.AWAITING_TRUCO_RESPONSE
-            or not bet.awaiting_response
-        ):
+        if self._state.phase is not MatchPhase.AWAITING_TRUCO_RESPONSE or not bet.awaiting_response:
             return EffectResult(
                 success=False,
                 effect_type=EffectType.CANCEL_TRUCO,
