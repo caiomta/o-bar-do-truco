@@ -71,6 +71,8 @@ class OptionsScene(Scene):
         Args:
             events: Eventos do Pygame capturados no quadro atual.
         """
+        if not self.options:
+            return
         for event in events:
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_DOWN:
@@ -100,7 +102,13 @@ class OptionsScene(Scene):
         surface.fill(COLOR_HUD_BG)
         self._draw_text(surface, self.title, self._title_font, 125, COLOR_SHADOW, offset=3)
         self._draw_text(surface, self.title, self._title_font, 125, COLOR_TEXT_HIGHLIGHT)
-        pygame.draw.line(surface, COLOR_HUD_BORDER, (460, 175), (820, 175), width=2)
+        pygame.draw.line(
+            surface,
+            COLOR_HUD_BORDER,
+            (SCREEN_WIDTH // 2 - 180, 175),
+            (SCREEN_WIDTH // 2 + 180, 175),
+            width=2,
+        )
         for index, line in enumerate(self.lines):
             self._draw_text(surface, line, self._body_font, 200 + index * 30, COLOR_TEXT_MUTED)
 
@@ -139,6 +147,15 @@ class OptionsScene(Scene):
 class MainMenuScene(OptionsScene):
     """Menu inicial com as opções Jogar, Controles / Como Jogar e Sair."""
 
+    def __init__(self, manager: SceneManager) -> None:
+        """Inicializa o menu principal.
+
+        Args:
+            manager: Gerenciador de cenas que controla esta tela.
+        """
+        super().__init__(manager)
+        self._showing_controls = False
+
     def on_enter(self, context: SceneContext | None = None) -> None:
         """Abre o menu principal com a opção Jogar selecionada.
 
@@ -146,6 +163,7 @@ class MainMenuScene(OptionsScene):
             context: Dados opcionais da transição (não utilizados).
         """
         super().on_enter(context)
+        self._showing_controls = False
         self.title = 'O Bar do Truco'
         self.lines = ('Três mesas, um desafio final e cinco mil reais de fiado.',)
         self.options = (
@@ -154,6 +172,19 @@ class MainMenuScene(OptionsScene):
             ('Sair', self._quit),
         )
 
+    def handle_events(self, events: list[pygame.event.Event]) -> None:
+        """Processa os eventos do menu, aceitando `Esc` para voltar de *Como Jogar*.
+
+        Args:
+            events: Eventos do Pygame capturados no quadro atual.
+        """
+        if self._showing_controls and any(
+            event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE for event in events
+        ):
+            self.on_enter()
+            return
+        super().handle_events(events)
+
     @staticmethod
     def _quit() -> None:
         """Encerra o jogo de forma limpa, pelo evento `QUIT` do loop principal."""
@@ -161,6 +192,7 @@ class MainMenuScene(OptionsScene):
 
     def _show_controls(self) -> None:
         """Troca o conteúdo da tela pelo resumo dos controles."""
+        self._showing_controls = True
         self.title = 'Como Jogar'
         self.lines = (
             'Vença três mesas para desafiar o Sr. Ovudo Dumpty.',
