@@ -725,4 +725,3 @@ class PaulistaTrucoEngine:
         if winner_team is not None and points > 0:
             return self.award_points(winner_team, points)
         return self._state
-        
