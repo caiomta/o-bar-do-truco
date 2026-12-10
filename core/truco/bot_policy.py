@@ -6,6 +6,7 @@ import random
 
 from core.truco.bots import (
     BotActionType,
+    BotArchetype,
     BotDecision,
     BotRole,
     BotState,
@@ -14,6 +15,31 @@ from core.truco.bots import (
 from core.truco.cards import CardRank
 from core.truco.rules import MANILHA_BASE_STRENGTH, get_card_strength
 from core.truco.states import BET_LADDER, MatchPhase, MatchState, PlayerState
+
+# Tiques observáveis exibidos conforme o arquétipo e o estado emocional do bot
+_AGGRESSIVE_BLUFF_TELLS: tuple[str, ...] = (
+    'Bate a mão na mesa desafiando o olhar.',
+    'Inclina o corpo para frente com um sorriso provocado.',
+    'Estala os dedos antes mesmo de olhar todas as cartas.',
+)
+
+_CALCULATING_NERVOUS_TELLS: tuple[str, ...] = (
+    'Coça a sobrancelha rapidamente evitando contato visual.',
+    'Ajeita as cartas na mão repetidas vezes.',
+    'Engole em seco olhando de soslaio para a vira.',
+)
+
+_CHAOTIC_DRUNK_TELLS: tuple[str, ...] = (
+    'Soluça e quase deixa a carta virar para cima.',
+    'Dá uma golada e ri sozinho sem motivo aparente.',
+    'Pisca os dois olhos achando que mandou sinal.',
+)
+
+_BOSS_PRESSURE_TELLS: tuple[str, ...] = (
+    'Ajusta o monóculo com um sorriso frio.',
+    'Gira uma ficha dourada entre os dedos.',
+    'Bate a casca na mesa medindo sua reação.',
+)
 
 
 class TrucoBotPolicy:
@@ -35,28 +61,110 @@ class TrucoBotPolicy:
             bot_state: Estado próprio do bot que está tomando a decisão.
 
         Returns:
-            `BotDecision` com a ação escolhida, índice de carta e fala opcional.
+            `BotDecision` com a ação escolhida, índice de carta, fala e tique.
         """
+        archetype = self._resolve_archetype(bot_state)
+
+        # Mão de 11 tem prioridade sobre qualquer jogada ou pedido de truco
+        if match_state.phase is MatchPhase.AWAITING_HAND_OF_ELEVEN:
+            accept = self.decide_hand_of_eleven(match_state, bot_state)
+            action = (
+                BotActionType.ACCEPT_HAND_OF_ELEVEN if accept else BotActionType.FOLD_HAND_OF_ELEVEN
+            )
+            return BotDecision(
+                action=action,
+                speech=self._pick_speech(bot_state),
+                is_bluff=False,
+                tell=self._pick_tell(
+                    archetype,
+                    is_bluff=False,
+                    pressured=True,
+                    bot_state=bot_state,
+                ),
+            )
+
         player = match_state.get_player(bot_state.player_id)
         manilha_rank = match_state.round_state.manilha_rank or CardRank.FOUR
         strengths = [get_card_strength(card, manilha_rank) for card in player.hand]
 
+        # Avalia resposta antes de jogar carta quando há truco pendente na mesa
         if match_state.phase is MatchPhase.AWAITING_TRUCO_RESPONSE:
             return self._decide_truco_response(match_state, player, bot_state, strengths)
 
+        # Verifica se vale pedir aumento antes de descer carta na vaza
         if self._should_request_truco(match_state, player, bot_state, strengths):
             is_bluff = not strengths or max(strengths) < 8
             return BotDecision(
                 action=BotActionType.REQUEST_TRUCO,
                 speech=self._pick_speech(bot_state),
                 is_bluff=is_bluff,
+                tell=self._pick_tell(
+                    archetype,
+                    is_bluff=is_bluff,
+                    pressured=False,
+                    bot_state=bot_state,
+                ),
             )
 
+        # Escolhe a carta e define se a jogada vai acompanhada de blefe ou tique
         card_index = self._choose_card_index(match_state, player, bot_state, strengths)
+        is_bluff = self._should_bluff_on_play(archetype, bot_state, strengths)
+        speech = (
+            self._pick_speech(bot_state) if (is_bluff or bot_state.drunk_level >= 0.65) else None
+        )
         return BotDecision(
             action=BotActionType.PLAY_CARD,
             card_index=card_index,
+            speech=speech,
+            is_bluff=is_bluff,
+            tell=self._pick_tell(
+                archetype,
+                is_bluff=is_bluff,
+                pressured=False,
+                bot_state=bot_state,
+            ),
         )
+
+    def decide_hand_of_eleven(self, match_state: MatchState, bot_state: BotState) -> bool:
+        """Decide se a dupla do bot aceita jogar a Mão de 11 ou corre.
+
+        Args:
+            match_state: Snapshot atual da partida na fase ``AWAITING_HAND_OF_ELEVEN``.
+            bot_state: Estado próprio do bot que está tomando a decisão.
+
+        Returns:
+            ``True`` para jogar valendo 3 pontos; ``False`` para correr.
+        """
+        player = match_state.get_player(bot_state.player_id)
+        manilha_rank = match_state.round_state.manilha_rank or CardRank.FOUR
+        strengths = [get_card_strength(card, manilha_rank) for card in player.hand]
+        max_strength = max(strengths, default=0)
+        strong_cards = sum(1 for value in strengths if value >= 8)
+        archetype = self._resolve_archetype(bot_state)
+
+        # Boss considera a força combinada da dupla antes de aceitar os 3 pontos
+        if archetype is BotArchetype.BOSS:
+            team_strengths = [
+                get_card_strength(card, manilha_rank)
+                for member in match_state.players
+                if member.team is player.team
+                for card in member.hand
+            ]
+            team_max = max(team_strengths, default=0)
+            team_strong = sum(1 for value in team_strengths if value >= 8)
+            return team_max >= MANILHA_BASE_STRENGTH or team_strong >= 2
+
+        # Agressivo tende a aceitar a Mão de 11 mesmo com cartas intermediárias
+        if archetype is BotArchetype.AGGRESSIVE:
+            return max_strength >= 7 or self._rng.random() < 0.65
+
+        # Caótico decide com base no nível de embriaguez, assumindo mais risco
+        if archetype is BotArchetype.CHAOTIC:
+            chaos = max(0.35, bot_state.drunk_level)
+            return max_strength >= 8 or self._rng.random() < (0.40 + 0.45 * chaos)
+
+        # Calculista só aceita com manilha ou pelo menos duas cartas fortes
+        return max_strength >= MANILHA_BASE_STRENGTH or strong_cards >= 2
 
     def _decide_truco_response(
         self,
@@ -69,17 +177,101 @@ class TrucoBotPolicy:
         bet = match_state.round_state.bet
         max_strength = max(strengths, default=0)
         avg_strength = sum(strengths) / len(strengths) if strengths else 0.0
+        archetype = self._resolve_archetype(bot_state)
 
+        # Verifica se ainda é possível subir a aposta dentro do teto da partida
         can_raise = (
             bet.pending_value is not None
             and bet.pending_value < BET_LADDER[-1]
             and bet.requester_team is not player.team
         )
+
+        # Agressivo pressiona subindo a aposta ou pagando mesmo com cartas medianas
+        if archetype is BotArchetype.AGGRESSIVE:
+            if can_raise and (
+                max_strength >= MANILHA_BASE_STRENGTH
+                or self._rng.random() < (0.30 + 0.35 * bot_state.bluff_tendency)
+            ):
+                is_bluff = max_strength < 8
+                return BotDecision(
+                    action=BotActionType.RAISE_TRUCO,
+                    speech=self._pick_speech(bot_state),
+                    is_bluff=is_bluff,
+                    tell=self._pick_tell(archetype, is_bluff, pressured=True, bot_state=bot_state),
+                )
+            if max_strength >= 5 or self._rng.random() < 0.65:
+                is_bluff = max_strength < 6
+                return BotDecision(
+                    action=BotActionType.ACCEPT_TRUCO,
+                    speech=self._pick_speech(bot_state),
+                    is_bluff=is_bluff,
+                    tell=self._pick_tell(archetype, is_bluff, pressured=True, bot_state=bot_state),
+                )
+            return BotDecision(action=BotActionType.FOLD_TRUCO)
+
+        # Caótico reage de forma imprevisível conforme o nível de embriaguez
+        if archetype is BotArchetype.CHAOTIC:
+            chaos = max(0.35, bot_state.drunk_level)
+            roll = self._rng.random()
+            if can_raise and roll < 0.35 * chaos:
+                is_bluff = max_strength < 8
+                return BotDecision(
+                    action=BotActionType.RAISE_TRUCO,
+                    speech=self._pick_speech(bot_state),
+                    is_bluff=is_bluff,
+                    tell=self._pick_tell(archetype, is_bluff, pressured=True, bot_state=bot_state),
+                )
+            if roll < 0.35 * chaos + 0.45:
+                is_bluff = max_strength < 7
+                return BotDecision(
+                    action=BotActionType.ACCEPT_TRUCO,
+                    speech=self._pick_speech(bot_state),
+                    is_bluff=is_bluff,
+                    tell=self._pick_tell(archetype, is_bluff, pressured=True, bot_state=bot_state),
+                )
+            return BotDecision(
+                action=BotActionType.FOLD_TRUCO,
+                tell=self._pick_tell(
+                    archetype, is_bluff=False, pressured=True, bot_state=bot_state
+                ),
+            )
+
+        # Boss sobe com manilha alta ou blefa seletivamente mantendo pressão
+        if archetype is BotArchetype.BOSS:
+            if can_raise and (
+                max_strength >= MANILHA_BASE_STRENGTH + 1
+                or (max_strength >= 8 and self._rng.random() < bot_state.bluff_tendency * 0.45)
+            ):
+                is_bluff = max_strength < MANILHA_BASE_STRENGTH
+                return BotDecision(
+                    action=BotActionType.RAISE_TRUCO,
+                    speech=self._pick_speech(bot_state),
+                    is_bluff=is_bluff,
+                    tell=self._pick_tell(archetype, is_bluff, pressured=True, bot_state=bot_state),
+                )
+            if max_strength >= 7 or avg_strength >= 6.0:
+                return BotDecision(
+                    action=BotActionType.ACCEPT_TRUCO,
+                    speech=self._pick_speech(bot_state),
+                    is_bluff=False,
+                    tell=self._pick_tell(
+                        archetype,
+                        is_bluff=False,
+                        pressured=True,
+                        bot_state=bot_state,
+                    ),
+                )
+            return BotDecision(action=BotActionType.FOLD_TRUCO)
+
+        # Calculista segue a heurística conservadora padrão de força da mão
         if can_raise and max_strength >= MANILHA_BASE_STRENGTH + 2:
             return BotDecision(
                 action=BotActionType.RAISE_TRUCO,
                 speech=self._pick_speech(bot_state),
                 is_bluff=False,
+                tell=self._pick_tell(
+                    archetype, is_bluff=False, pressured=True, bot_state=bot_state
+                ),
             )
 
         if max_strength >= 8 or avg_strength >= 6.5:
@@ -87,6 +279,9 @@ class TrucoBotPolicy:
                 action=BotActionType.ACCEPT_TRUCO,
                 speech=self._pick_speech(bot_state),
                 is_bluff=False,
+                tell=self._pick_tell(
+                    archetype, is_bluff=False, pressured=True, bot_state=bot_state
+                ),
             )
 
         if self._rng.random() < bot_state.bluff_tendency * 0.5:
@@ -94,9 +289,13 @@ class TrucoBotPolicy:
                 action=BotActionType.ACCEPT_TRUCO,
                 speech=self._pick_speech(bot_state),
                 is_bluff=True,
+                tell=self._pick_tell(archetype, is_bluff=True, pressured=True, bot_state=bot_state),
             )
 
-        return BotDecision(action=BotActionType.FOLD_TRUCO)
+        return BotDecision(
+            action=BotActionType.FOLD_TRUCO,
+            tell=self._pick_tell(archetype, is_bluff=False, pressured=True, bot_state=bot_state),
+        )
 
     def _should_request_truco(
         self,
@@ -107,6 +306,8 @@ class TrucoBotPolicy:
     ) -> bool:
         """Avalia se o bot deve pedir aumento de aposta antes de jogar uma carta."""
         round_state = match_state.round_state
+
+        # Bloqueia pedidos fora da fase ativa ou em Mão de 11 / Mão de Ferro
         if (
             match_state.phase is not MatchPhase.PLAYING
             or round_state.is_hand_of_eleven
@@ -114,19 +315,42 @@ class TrucoBotPolicy:
         ):
             return False
 
+        # Impede pedido consecutivo da mesma dupla ou acima do teto (12 pontos)
         bet = round_state.bet
         if bet.requester_team is player.team or bet.current_value >= BET_LADDER[-1]:
             return False
 
+        # Parceiro obedece imediatamente ao sinal tático enviado pelo jogador
         if bot_state.role is BotRole.PARTNER and bot_state.pending_signal in (
             PartnerSignal.CAN_TRUCO,
             PartnerSignal.HAVE_MANILHA,
         ):
             return True
 
+        archetype = self._resolve_archetype(bot_state)
         max_strength = max(strengths, default=0)
         strong_cards = sum(1 for value in strengths if value >= 8)
+
+        # Agressivo força truco logo na primeira vaza ou com cartas intermediárias
+        if archetype is BotArchetype.AGGRESSIVE:
+            if round_state.trick_number == 1:
+                prob = min(0.95, 0.60 + 0.25 * bot_state.bluff_tendency)
+                return self._rng.random() < prob
+            return max_strength >= 8 or self._rng.random() < (
+                0.30 + 0.40 * bot_state.bluff_tendency
+            )
+
+        # Caótico pede aumento de forma errática conforme o nível de embriaguez
+        if archetype is BotArchetype.CHAOTIC:
+            chaos = max(0.35, bot_state.drunk_level)
+            return self._rng.random() < (0.20 + 0.45 * chaos)
+
+        # Garante pedido com manilha ou par de cartas fortes em qualquer perfil
         if max_strength >= MANILHA_BASE_STRENGTH or strong_cards >= 2:
+            return True
+
+        # Boss aproveita vantagem parcial após vazas já disputadas
+        if archetype is BotArchetype.BOSS and round_state.trick_winners and max_strength >= 7:
             return True
 
         bluff_chance = bot_state.bluff_tendency * (0.45 if bot_state.role is BotRole.BOSS else 0.3)
@@ -140,13 +364,16 @@ class TrucoBotPolicy:
         strengths: list[int],
     ) -> int:
         """Escolhe o índice da carta mais adequada para a vaza atual."""
+        # Se restar apenas uma carta na mão, não há escolha a fazer
         if len(strengths) <= 1:
             return 0
 
         round_state = match_state.round_state
+        archetype = self._resolve_archetype(bot_state)
         strongest_idx = max(range(len(strengths)), key=lambda idx: strengths[idx])
         weakest_idx = min(range(len(strengths)), key=lambda idx: strengths[idx])
 
+        # Respeita a sinalização tática do jogador humano para o parceiro
         if bot_state.role is BotRole.PARTNER:
             if (
                 bot_state.pending_signal is PartnerSignal.WIN_FIRST
@@ -156,9 +383,25 @@ class TrucoBotPolicy:
             if bot_state.pending_signal is PartnerSignal.HOLD_WEAK:
                 return weakest_idx
 
+        # Caótico pode descartar aleatoriamente conforme o nível de embriaguez
+        if archetype is BotArchetype.CHAOTIC:
+            chaos = max(0.35, bot_state.drunk_level)
+            if self._rng.random() < chaos:
+                return self._rng.randrange(len(strengths))
+
+        # Quando abre a vaza, ajusta a escolha da carta inicial pelo arquétipo
         if not round_state.table_cards:
+            if archetype is BotArchetype.AGGRESSIVE:
+                return strongest_idx
+            if archetype is BotArchetype.BOSS and round_state.trick_number == 1:
+                non_manilhas = [
+                    idx for idx, value in enumerate(strengths) if value < MANILHA_BASE_STRENGTH
+                ]
+                if non_manilhas:
+                    return max(non_manilhas, key=lambda idx: strengths[idx])
             return strongest_idx if round_state.trick_number != 2 else weakest_idx
 
+        # Quando já há cartas na mesa, economiza força se o parceiro já estiver vencendo
         manilha_rank = round_state.manilha_rank or CardRank.FOUR
         table_scores = [
             (
@@ -172,6 +415,7 @@ class TrucoBotPolicy:
         if winning_teams == {player.team}:
             return weakest_idx
 
+        # Tenta cobrir a maior carta da mesa com a menor carta vencedora; senão descarta mais fraca
         beating_indices = [idx for idx, value in enumerate(strengths) if value > max_table_strength]
         if beating_indices:
             return min(beating_indices, key=lambda idx: strengths[idx])
@@ -182,3 +426,57 @@ class TrucoBotPolicy:
         if not bot_state.speech_pool:
             return None
         return self._rng.choice(bot_state.speech_pool)
+
+    def _resolve_archetype(self, bot_state: BotState) -> BotArchetype:
+        """Retorna o arquétipo efetivo do bot."""
+        # Usa o arquétipo explícito ou infere pelo papel (Boss vs Calculista)
+        if bot_state.archetype is not None:
+            return bot_state.archetype
+        if bot_state.role is BotRole.BOSS:
+            return BotArchetype.BOSS
+        return BotArchetype.CALCULATING
+
+    def _should_bluff_on_play(
+        self,
+        archetype: BotArchetype,
+        bot_state: BotState,
+        strengths: list[int],
+    ) -> bool:
+        """Define se o bot simula força ou fraqueza ao jogar uma carta."""
+        # Caótico blefa por efeito da bebida; demais perfis evitam blefar com manilha
+        if archetype is BotArchetype.CHAOTIC:
+            return bot_state.drunk_level >= 0.5 and self._rng.random() < 0.45
+        if max(strengths, default=0) >= MANILHA_BASE_STRENGTH:
+            return False
+        return self._rng.random() < (bot_state.bluff_tendency * 0.30)
+
+    def _pick_tell(
+        self,
+        archetype: BotArchetype,
+        is_bluff: bool,
+        pressured: bool,
+        bot_state: BotState,
+    ) -> str | None:
+        """Seleciona o tique visível emitido pelo bot conforme arquétipo e contexto."""
+        # Cada arquétipo entrega pistas distintas sob blefe, pressão ou embriaguez
+        if archetype is BotArchetype.CALCULATING:
+            if is_bluff or pressured:
+                return self._rng.choice(_CALCULATING_NERVOUS_TELLS)
+            return None
+
+        if archetype is BotArchetype.CHAOTIC:
+            if bot_state.drunk_level >= 0.35 or is_bluff:
+                return self._rng.choice(_CHAOTIC_DRUNK_TELLS)
+            return None
+
+        if archetype is BotArchetype.AGGRESSIVE:
+            if is_bluff or pressured:
+                return self._rng.choice(_AGGRESSIVE_BLUFF_TELLS)
+            return None
+
+        if archetype is BotArchetype.BOSS:
+            if is_bluff or pressured:
+                return self._rng.choice(_BOSS_PRESSURE_TELLS)
+            return None
+
+        return None
