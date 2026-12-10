@@ -449,11 +449,8 @@ class BarMapScene(Scene):
             'vip_rope',
             INTERACTION_TARGETS['vip_rope'],
         )
-        image = pygame.Surface(area.size, pygame.SRCALPHA)
-        tile_sprite = self._sprite_for(VIP_ROPE_CELL, (TILE_SIZE, TILE_SIZE))
-        for tile in tiles:
-            image.blit(tile_sprite, (tile.x - area.x, tile.y - area.y))
-        rope.set_sprite(image)
+        # um único sprite atravessado, fechando a passagem de ponta a ponta
+        rope.set_sprite(self._sprite_for(VIP_ROPE_CELL, area.size))
         return rope
 
     def _get_table_number(self, event_id: str) -> int | None:
