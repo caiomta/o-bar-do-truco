@@ -1,0 +1,60 @@
+{
+  "id_cena": "desafio_final",
+  "proxima_cena": "truco",
+  "falas": [
+    {
+      "personagem": "Sr. Ovudo Dumpty",
+      "retrato": "ovudo",
+      "expressao": "serio",
+      "texto": "Cinco mil reais, Gartô. Cada centavo anotado com carinho."
+    },
+    {
+      "personagem": "Deadpinga",
+      "retrato": "deadpinga",
+      "texto": "Oi, jogador! Sim, você aí. Torce pra mim, vai."
+    },
+    {
+      "personagem": "Gartô",
+      "retrato": "garto",
+      "expressao": "preocupado",
+      "texto": "Com quem você tá falando?"
+    },
+    {
+      "personagem": "Deadpinga",
+      "retrato": "deadpinga",
+      "texto": "O ovo me chamou porque eu me regenero. Já ele, se cair…"
+    },
+    {
+      "personagem": "Sr. Ovudo Dumpty",
+      "retrato": "ovudo",
+      "expressao": "sorrindo",
+      "texto": "Ganhe, e eu rasgo a comanda. Perca, e eu emolduro."
+    },
+    {
+      "personagem": "Caio",
+      "retrato": "caio",
+      "texto": "Bom dia, time! Meta da sprint: zerar a comanda do Gartô."
+    },
+    {
+      "personagem": "Caio",
+      "retrato": "caio",
+      "texto": "Impedimento identificado: um ovo e um mercenário. Bora resolver."
+    },
+    {
+      "personagem": "Deadpinga",
+      "retrato": "deadpinga",
+      "texto": "Truco? Eu peço seis, nove, doze e um filme solo."
+    },
+    {
+      "personagem": "Caio",
+      "retrato": "caio",
+      "texto": "Can't stop! Truco, seis, nove… essa mão é Californication pura!"
+    },
+    {
+      "personagem": "Gartô",
+      "retrato": "garto",
+      "expressao": "determinado",
+      "texto": "Hoje eu saio daqui sem dever um centavo."
+    }
+  ]
+}
