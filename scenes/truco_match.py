@@ -95,9 +95,6 @@ BANNER_RECT = pygame.Rect(0, 0, 260, 56)
 BANNER_SEPARATOR = ' · '
 BANNER_RECT.center = (640, 365)
 
-# retrato de cada jogador, quando o `player_id` não é o nome do arquivo
-PORTRAIT_BY_PLAYER: dict[str, str] = {'ovudo_dumpty': 'ovudo'}
-
 TEAM_NAMES: dict[TeamId, str] = {TeamId.TEAM_A: 'Dupla A', TeamId.TEAM_B: 'Dupla B'}
 TRICK_LABELS: dict[TrickOutcome, tuple[str, ColorRGB]] = {
     TrickOutcome.TEAM_A: ('A', COLOR_TRUCO_TEAM_A),
@@ -453,9 +450,8 @@ class TrucoScene(Scene):
     def _portrait(self, player: PlayerState) -> pygame.Surface:
         """Retrato do `AssetLoader` ou, sem arte, um avatar com as iniciais."""
         if player.player_id not in self._portraits:
-            name = PORTRAIT_BY_PLAYER.get(player.player_id, player.player_id)
-            if self.assets.has_image(PORTRAITS, name):
-                image = self.assets.portrait(name, size=PORTRAIT_SIZE)
+            if self.assets.has_image(PORTRAITS, player.player_id):
+                image = self.assets.portrait(player.player_id, size=PORTRAIT_SIZE)
             else:
                 image = pygame.Surface(PORTRAIT_SIZE)
                 image.fill(speaker_color(player.name))
