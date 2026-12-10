@@ -22,6 +22,7 @@ from dataclasses import dataclass
 
 import pygame
 
+from core.inventory import EffectResult
 from core.settings import SCREEN_WIDTH
 from core.truco.cards import Card
 from core.truco.paulista_engine import PaulistaTrucoEngine
@@ -39,9 +40,12 @@ from data.tables import TABLE_CONFIGS, build_table_players, get_table_config
 from scenes.dialogue import speaker_color, speaker_initials
 from scenes.manager import Scene, SceneContext, SceneManager, SceneState
 from ui.assets_loader import PORTRAITS, AssetLoader
+from ui.inventory_overlay import InventoryOverlay
 from ui.theme import (
     COLOR_HUD_BG,
     COLOR_HUD_BORDER,
+    COLOR_HUD_BUTTON,
+    COLOR_HUD_BUTTON_HOVER,
     COLOR_SHADOW,
     COLOR_TEXT,
     COLOR_TEXT_HIGHLIGHT,
@@ -59,9 +63,12 @@ from ui.theme import (
 )
 
 DEFAULT_TABLE_ID = 'mesa_1'
+BOSS_TABLE_ID = 'boss_ovudo'
 TRICK_RESULT_SECONDS = 1.0
+EFFECT_BANNER_SECONDS = 2.5
 
 HUD_HEIGHT = 56
+INVENTORY_BUTTON_RECT = pygame.Rect(975, 10, 155, 36)
 HAND_CARD_SIZE = (96, 136)
 BOT_CARD_SIZE = (64, 90)
 PLAYED_CARD_SIZE = (72, 102)
@@ -192,7 +199,7 @@ class TrucoScene(Scene):
     """Mesa 2v2: Gartô embaixo, parceiro em cima e rivais nas laterais."""
 
     def __init__(self, manager: SceneManager) -> None:
-        """Prepara fontes e assets; a partida é criada em `on_enter`.
+        """Prepara fontes, overlay de inventário e assets; a partida inicia em `on_enter`.
 
         Args:
             manager: Gerenciador responsável pelas transições.
@@ -201,8 +208,14 @@ class TrucoScene(Scene):
         if not pygame.font.get_init():
             pygame.font.init()
         self.assets = AssetLoader()
+        self.table_id: str = DEFAULT_TABLE_ID
         self.engine = PaulistaTrucoEngine(players=build_table_players(DEFAULT_TABLE_ID))
         self.table_title = get_table_config(DEFAULT_TABLE_ID).title
+        self.inventory_overlay = InventoryOverlay(self.game_state, assets=self.assets)
+        self.inventory_button_rect: pygame.Rect = INVENTORY_BUTTON_RECT.copy()
+        self.last_effect_result: EffectResult | None = None
+        self._effect_banner: str | None = None
+        self._effect_banner_timer: float = 0.0
         self.trick_result: TrickResult | None = None
         self._trick_timer = 0.0
         self._last_state: MatchState = self.engine.get_state()
@@ -229,8 +242,13 @@ class TrucoScene(Scene):
         table_id = context.get('table_id', DEFAULT_TABLE_ID)
         if not isinstance(table_id, str) or table_id not in TABLE_CONFIGS:
             table_id = DEFAULT_TABLE_ID
+        self.table_id = table_id
         self.table_title = get_table_config(table_id).title
         self.engine = PaulistaTrucoEngine(players=build_table_players(table_id))
+        self.inventory_overlay.close()
+        self.last_effect_result = None
+        self._effect_banner = None
+        self._effect_banner_timer = 0.0
         # as mesas repetem ids (rival_1, rival_2): retratos da mesa anterior não valem aqui
         self._portraits.clear()
         self.trick_result = None
@@ -238,15 +256,34 @@ class TrucoScene(Scene):
         self._last_state = self.engine.get_state()
 
     def on_exit(self) -> None:
-        """Nada a liberar: uma nova partida é criada no próximo `on_enter`."""
+        """Fecha o overlay de inventário e limpa avisos transitórios ao sair da mesa."""
+        self.inventory_overlay.close()
+        self._effect_banner = None
+        self._effect_banner_timer = 0.0
 
     def handle_events(self, events: list[pygame.event.Event]) -> None:
-        """Volta para a cena anterior com `Esc`, como no placeholder que esta cena substitui.
+        """Processa overlay de inventário (I/ESC/botão) e retorno com `Esc`.
 
         Args:
             events: Eventos do quadro atual.
         """
+        allow_items = self.table_id == BOSS_TABLE_ID
         for event in events:
+            if self.inventory_overlay.handle_event(
+                event,
+                engine=self.engine,
+                allow_items=allow_items,
+            ):
+                effect_result = self.inventory_overlay.pop_effect_result()
+                if effect_result is not None and effect_result.success:
+                    self._on_item_activated(effect_result)
+                continue
+
+            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                if self.inventory_button_rect.collidepoint(event.pos):
+                    self.inventory_overlay.open()
+                    continue
+
             is_escape = event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE
             if is_escape and self.manager.previous_state is not None:
                 # a cutscene não pode ser reaberta sem `dialogue_id`: volta direto ao mapa
@@ -256,12 +293,31 @@ class TrucoScene(Scene):
                     self.manager.go_back()
                 return
 
+    def _on_item_activated(self, result: EffectResult) -> None:
+        """Registra o resultado, exibe o banner do superpoder e dispara SFX."""
+        self.last_effect_result = result
+        self._effect_banner = result.message
+        self._effect_banner_timer = EFFECT_BANNER_SECONDS
+        self.inventory_overlay.close()
+        audio = getattr(self.manager, 'audio', None)
+        if audio is not None and hasattr(audio, 'play_sfx'):
+            audio.play_sfx('powerup')
+
     def update(self, dt: float) -> None:
-        """Detecta o fim de vaza/mão e controla quanto tempo o aviso fica na tela.
+        """Detecta o fim de vaza/mão e controla temporizadores quando o modal está fechado.
 
         Args:
             dt: Tempo decorrido desde o último quadro, em segundos.
         """
+        if self.inventory_overlay.is_open:
+            return
+
+        if self._effect_banner is not None:
+            self._effect_banner_timer -= dt
+            if self._effect_banner_timer <= 0:
+                self._effect_banner = None
+                self._effect_banner_timer = 0.0
+
         state = self.engine.get_state()
         if state is not self._last_state:
             result = detect_trick_result(self._last_state, state)
@@ -278,7 +334,7 @@ class TrucoScene(Scene):
     # --- desenho -------------------------------------------------------------------
 
     def draw(self, surface: pygame.Surface) -> None:
-        """Desenha mesa, mãos, vaza, vira/manilha, placar, vazas, aposta e avisos.
+        """Desenha mesa, mãos, vaza, vira/manilha, placar, avisos e overlay.
 
         Args:
             surface: Superfície principal (1280x720).
@@ -298,9 +354,13 @@ class TrucoScene(Scene):
         self._draw_status(surface, state)
         if self.trick_result is not None:
             self._draw_banner(surface, self.trick_result.message)
+        elif self._effect_banner is not None:
+            self._draw_banner(surface, self._effect_banner)
+
+        self.inventory_overlay.draw(surface)
 
     def _draw_hud(self, surface: pygame.Surface, state: MatchState) -> None:
-        """Faixa superior: mesa, placar, histórico das 3 vazas e valor da aposta."""
+        """Faixa superior: mesa, placar, histórico das 3 vazas, inventário e aposta."""
         hud = pygame.Rect(0, 0, SCREEN_WIDTH, HUD_HEIGHT)
         pygame.draw.rect(surface, COLOR_HUD_BG, hud)
         pygame.draw.line(surface, COLOR_HUD_BORDER, hud.bottomleft, hud.bottomright, 2)
@@ -311,15 +371,27 @@ class TrucoScene(Scene):
         self._text(surface, score, self._font_score, COLOR_TEXT, center=(640, 28))
 
         winners = state.round_state.trick_winners
-        self._text(surface, 'Vazas', self._font_small, COLOR_TEXT_MUTED, midright=(920, 28))
+        self._text(surface, 'Vazas', self._font_small, COLOR_TEXT_MUTED, midright=(860, 28))
         for index in range(3):
-            center = (944 + index * 32, 28)
+            center = (882 + index * 30, 28)
             if index < len(winners):
                 label, color = TRICK_LABELS[winners[index]]
                 pygame.draw.circle(surface, color, center, 13)
                 self._text(surface, label, self._font_small, COLOR_SHADOW, center=center)
             else:
                 pygame.draw.circle(surface, COLOR_TRUCO_EMPTY_SLOT, center, 13, 2)
+
+        is_btn_hovered = self.inventory_button_rect.collidepoint(pygame.mouse.get_pos())
+        btn_color = COLOR_HUD_BUTTON_HOVER if is_btn_hovered else COLOR_HUD_BUTTON
+        pygame.draw.rect(surface, btn_color, self.inventory_button_rect, border_radius=6)
+        pygame.draw.rect(surface, COLOR_HUD_BORDER, self.inventory_button_rect, 2, border_radius=6)
+        self._text(
+            surface,
+            '[I] Inventário',
+            self._font_small,
+            COLOR_TEXT,
+            center=self.inventory_button_rect.center,
+        )
 
         bet = state.round_state.bet
         if bet.awaiting_response and bet.pending_value is not None:
@@ -427,7 +499,7 @@ class TrucoScene(Scene):
         self._text(surface, text, self._font_name, COLOR_TEXT_HIGHLIGHT, center=(640, 706))
 
     def _draw_banner(self, surface: pygame.Surface, message: str) -> None:
-        """Aviso curto no centro da mesa com quem levou a vaza/mão.
+        """Aviso curto no centro da mesa com quem levou a vaza/mão ou poder ativado.
 
         Fim de vaza e fim de mão juntos (`'... · ...'`) vão em duas linhas, para o aviso
         caber entre as cartas jogadas pelos rivais nas laterais.

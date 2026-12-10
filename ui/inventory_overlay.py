@@ -6,9 +6,8 @@ from typing import TYPE_CHECKING
 
 import pygame
 
-from core.inventory import EffectContext, TrucoEffectHooks
-from data.items import EffectType, Item
-from scenes.dialogue import wrap_text
+from core.inventory import EffectContext, EffectResult, TrucoEffectHooks
+from data.items import PRELIMINARY_TABLES, EffectType, Item
 from ui.assets_loader import AssetLoader
 from ui.pixel_art import COIN_BY_TABLE
 from ui.theme import (
@@ -36,6 +35,27 @@ CARD_H = 345
 CARD_GAP = 25
 
 
+def _wrap_text(text: str, font: pygame.font.Font, max_width: int) -> list[str]:
+    """Quebra um texto em múltiplas linhas respeitando a largura máxima em pixels."""
+    words = text.split()
+    if not words:
+        return []
+
+    lines: list[str] = []
+    current_line = words[0]
+
+    for word in words[1:]:
+        candidate = f'{current_line} {word}'
+        if font.size(candidate)[0] <= max_width:
+            current_line = candidate
+        else:
+            lines.append(current_line)
+            current_line = word
+
+    lines.append(current_line)
+    return lines
+
+
 class InventoryOverlay:
     """Painel modal que exibe as moedas, contadores e itens coletados pelo jogador."""
 
@@ -51,28 +71,56 @@ class InventoryOverlay:
         self._font_bold: pygame.font.Font = pygame.font.SysFont('arial', 17, bold=True)
         self._font_small: pygame.font.Font = pygame.font.SysFont('arial', 14)
 
-        # Controle visual do modal e do card selecionado (0, 1 ou 2).
+        # Controle visual do modal, cache do fundo, índice selecionado e último resultado.
         self.is_open: bool = False
-        self.selected_index: int = 0
+        self.selected_index: int = -1
         self.status_message: str = ''
         self.status_is_error: bool = False
+        self.last_effect_result: EffectResult | None = None
         self._last_surface_size: tuple[int, int] = (1280, 720)
+        self._backdrop: pygame.Surface | None = None
+        self._backdrop_size: tuple[int, int] = (0, 0)
+
+    def _items_by_table(self) -> dict[int, Item]:
+        """Mapeia os itens coletados pelo número da mesa preliminar de origem."""
+        return {item.source_table: item for item in self.game_state.inventory.list_items()}
+
+    def _normalize_selection(self, items_by_table: dict[int, Item]) -> list[int]:
+        """Garante que selected_index aponte para um slot coletado ou -1 se vazio."""
+        collected_slots = [
+            idx for idx, table_num in enumerate(PRELIMINARY_TABLES) if table_num in items_by_table
+        ]
+        if not collected_slots:
+            self.selected_index = -1
+        elif self.selected_index not in collected_slots:
+            self.selected_index = collected_slots[0]
+        return collected_slots
+
+    def pop_effect_result(self) -> EffectResult | None:
+        """Retorna e limpa o resultado da última tentativa de ativação de item."""
+        result = self.last_effect_result
+        self.last_effect_result = None
+        return result
 
     def toggle(self) -> None:
         """Abre ou fecha o overlay e limpa avisos antigos."""
-        self.is_open = not self.is_open
         if self.is_open:
-            self.status_message = ''
+            self.close()
+        else:
+            self.open()
 
     def open(self) -> None:
-        """Abre o overlay do inventário."""
+        """Abre o overlay do inventário e normaliza a seleção atual."""
         self.is_open = True
         self.status_message = ''
+        self.last_effect_result = None
+        self._normalize_selection(self._items_by_table())
 
     def close(self) -> None:
         """Fecha o overlay do inventário."""
         self.is_open = False
         self.status_message = ''
+        self.last_effect_result = None
 
     def handle_event(
         self,
@@ -82,6 +130,8 @@ class InventoryOverlay:
         context: EffectContext | None = None,
     ) -> bool:
         """Processa atalhos de teclado e cliques do mouse enquanto o modal está aberto."""
+        self.last_effect_result = None
+
         # Tecla I alterna o inventário; ESC fecha apenas se o modal já estiver aberto.
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_i:
@@ -95,23 +145,27 @@ class InventoryOverlay:
         if not self.is_open:
             return False
 
-        items = self.game_state.inventory.list_items()
-        item_count = len(items)
+        items_by_table = self._items_by_table()
+        collected_slots = self._normalize_selection(items_by_table)
 
         if event.type == pygame.KEYDOWN:
-            # Move a seleção para o card anterior (com rotação circular).
+            # Move a seleção para o card coletado anterior.
             if event.key in (pygame.K_UP, pygame.K_LEFT, pygame.K_w, pygame.K_a):
-                if item_count > 0:
-                    self.selected_index = (self.selected_index - 1) % item_count
+                if collected_slots:
+                    pos = collected_slots.index(self.selected_index)
+                    self.selected_index = collected_slots[(pos - 1) % len(collected_slots)]
+                    self.status_message = ''
                 return True
 
-            # Move a seleção para o próximo card.
+            # Move a seleção para o próximo card coletado.
             if event.key in (pygame.K_DOWN, pygame.K_RIGHT, pygame.K_s, pygame.K_d):
-                if item_count > 0:
-                    self.selected_index = (self.selected_index + 1) % item_count
+                if collected_slots:
+                    pos = collected_slots.index(self.selected_index)
+                    self.selected_index = collected_slots[(pos + 1) % len(collected_slots)]
+                    self.status_message = ''
                 return True
 
-            # Atalhos diretos 1, 2 e 3 para selecionar o card correspondente.
+            # Atalhos diretos 1, 2 e 3 correspondem às mesas preliminares 1, 2 e 3.
             number_keys = {
                 pygame.K_1: 0,
                 pygame.K_KP1: 0,
@@ -120,18 +174,24 @@ class InventoryOverlay:
                 pygame.K_3: 2,
                 pygame.K_KP3: 2,
             }
-            if event.key in number_keys and item_count > number_keys[event.key]:
-                self.selected_index = number_keys[event.key]
+            if event.key in number_keys:
+                target_slot = number_keys[event.key]
+                if target_slot in collected_slots:
+                    self.selected_index = target_slot
+                    self.status_message = ''
                 return True
 
             # Enter ou Espaço tenta ativar o item selecionado.
             if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
-                if 0 <= self.selected_index < item_count:
-                    self._activate_item(items[self.selected_index], engine, allow_items, context)
+                if 0 <= self.selected_index < len(PRELIMINARY_TABLES):
+                    table_num = PRELIMINARY_TABLES[self.selected_index]
+                    item = items_by_table.get(table_num)
+                    if item is not None:
+                        self._activate_item(item, engine, allow_items, context)
                 return True
 
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            return self._handle_click(event.pos, items, engine, allow_items, context)
+            return self._handle_click(event.pos, items_by_table, engine, allow_items, context)
 
         # Bloqueia outros eventos enquanto o modal estiver aberto.
         return True
@@ -144,13 +204,11 @@ class InventoryOverlay:
         context: EffectContext | None = None,
     ) -> None:
         """Valida se o item pode ser usado na partida atual e dispara o efeito no motor."""
-        # Os itens especiais só podem ser ativados na mesa final contra o Boss.
         if not allow_items:
             self.status_message = 'Guarde seus superpoderes para a mesa final do Sr. Ovudo Dumpty!'
             self.status_is_error = True
             return
 
-        # Cada coletável é de uso único na campanha.
         if item.consumed:
             self.status_message = f'O item {item.name} já foi consumido!'
             self.status_is_error = True
@@ -161,8 +219,8 @@ class InventoryOverlay:
             self.status_is_error = True
             return
 
-        # Aplica o efeito no motor do truco e atualiza a mensagem de retorno.
         result = self.game_state.inventory.use_item(item.id, engine, context)
+        self.last_effect_result = result
         if result.success:
             self.status_message = f'Poder ativado: {result.message}'
             self.status_is_error = False
@@ -194,10 +252,13 @@ class InventoryOverlay:
         width, height = surface.get_size()
         self._last_surface_size = (width, height)
 
-        # Fundo escuro transparente para destacar o painel por cima da cena atual.
-        backdrop = pygame.Surface((width, height), pygame.SRCALPHA)
-        backdrop.fill((0, 0, 0, 180))
-        surface.blit(backdrop, (0, 0))
+        # Reutiliza a superfície escura do backdrop enquanto a resolução não mudar.
+        if self._backdrop is None or self._backdrop_size != (width, height):
+            backdrop = pygame.Surface((width, height), pygame.SRCALPHA)
+            backdrop.fill((0, 0, 0, 180))
+            self._backdrop = backdrop
+            self._backdrop_size = (width, height)
+        surface.blit(self._backdrop, (0, 0))
 
         # Caixa principal do painel com sombra e borda.
         panel = self._panel_rect(width, height)
@@ -226,9 +287,10 @@ class InventoryOverlay:
         )
 
         # Exibe moedas conquistadas e total de coletáveis no inventário.
+        total_tables = len(PRELIMINARY_TABLES)
         summary = self.game_state.inventory.summary()
         coins_text = (
-            f'Moedas: {self.game_state.coins}/3   |   '
+            f'Moedas: {self.game_state.coins}/{total_tables}   |   '
             f'Coletados: {summary["collected"]}/{summary["capacity"]} '
             f'(Disponíveis: {summary["available"]})'
         )
@@ -236,19 +298,21 @@ class InventoryOverlay:
         surface.blit(coins_surf, (panel.x + 30, header_y + 10))
 
         # Desenha os ícones das moedas das mesas já derrotadas.
-        for idx, table_num in enumerate((1, 2, 3)):
+        for idx, table_num in enumerate(PRELIMINARY_TABLES):
             if self.game_state.is_table_defeated(table_num):
                 coin_icon = self.assets.item_icon(COIN_BY_TABLE[table_num], size=(24, 24))
                 surface.blit(coin_icon, (panel.right - 115 + idx * 28, header_y + 7))
 
         # Contagem de itens coletados separados por tipo de efeito.
-        items = self.game_state.inventory.list_items()
+        items_by_table = self._items_by_table()
+        self._normalize_selection(items_by_table)
+
         counts = {
             EffectType.REVEAL_CARD: 0,
             EffectType.CANCEL_TRUCO: 0,
             EffectType.SWAP_VIRA: 0,
         }
-        for item in items:
+        for item in items_by_table.values():
             if item.effect_type in counts:
                 counts[item.effect_type] += 1
 
@@ -260,10 +324,11 @@ class InventoryOverlay:
         types_surf = self._font_small.render(types_text, True, COLOR_TEXT_MUTED)
         surface.blit(types_surf, (panel.x + 30, header_y + 36))
 
-        # Renderiza os 3 slots de itens (preenchidos ou vazios).
-        for i in range(3):
+        # Renderiza os slots fixos correspondentes às mesas preliminares (1, 2 e 3).
+        for i, table_num in enumerate(PRELIMINARY_TABLES):
             card_rect, btn_rect = self._card_rects(panel, i)
-            is_selected = i == self.selected_index
+            item = items_by_table.get(table_num)
+            is_selected = item is not None and i == self.selected_index
             border_color = COLOR_TEXT_HIGHLIGHT if is_selected else COLOR_HUD_BORDER
 
             pygame.draw.rect(surface, COLOR_PLACEHOLDER_BG, card_rect, border_radius=8)
@@ -272,15 +337,16 @@ class InventoryOverlay:
             )
 
             # Slot vazio quando o jogador ainda não venceu a mesa correspondente.
-            if i >= len(items):
-                empty_title = self._font_bold.render(f'Slot Mesa {i + 1}', True, COLOR_TEXT_MUTED)
+            if item is None:
+                empty_title = self._font_bold.render(
+                    f'Slot Mesa {table_num}', True, COLOR_TEXT_MUTED
+                )
                 surface.blit(empty_title, (card_rect.x + 12, card_rect.y + 20))
                 empty_msg = self._font_small.render('Item não coletado', True, COLOR_TEXT_MUTED)
                 surface.blit(empty_msg, (card_rect.x + 12, card_rect.y + 48))
                 continue
 
             # Cabeçalho, ícone e status (disponível ou consumido) do item.
-            item = items[i]
             badge = self._font_small.render(f'Mesa {item.source_table}', True, COLOR_TEXT_MUTED)
             surface.blit(badge, (card_rect.x + 12, card_rect.y + 10))
 
@@ -305,7 +371,7 @@ class InventoryOverlay:
 
             # Quebra a descrição do efeito para caber dentro da largura do card.
             desc_y = card_rect.y + 158
-            for line in wrap_text(item.description, self._font_small, CARD_W - 24):
+            for line in _wrap_text(item.description, self._font_small, CARD_W - 24):
                 surface.blit(
                     self._font_small.render(line, True, COLOR_TEXT_MUTED),
                     (card_rect.x + 12, desc_y),
@@ -317,47 +383,54 @@ class InventoryOverlay:
             pygame.draw.rect(surface, btn_color, btn_rect, border_radius=6)
             pygame.draw.rect(surface, border_color, btn_rect, width=1, border_radius=6)
 
-            btn_txt_color = COLOR_TEXT if not item.consumed else COLOR_TEXT_MUTED
-            btn_txt = self._font_bold.render('USAR ITEM', True, btn_txt_color)
+            btn_label = 'CONSUMIDO' if item.consumed else 'USAR ITEM'
+            btn_txt_color = COLOR_TEXT_MUTED if item.consumed else COLOR_TEXT
+            btn_txt = self._font_bold.render(btn_label, True, btn_txt_color)
             surface.blit(btn_txt, btn_txt.get_rect(center=btn_rect.center))
 
-        # Rodapé com feedback da última tentativa de uso ou dica de controles.
-        footer_y = panel.bottom - 38
+        # Rodapé com feedback da última tentativa de uso (quebrado em até 2 linhas) ou dica.
+        footer_y = panel.bottom - 52
         if self.status_message:
             msg_color = COLOR_ERROR if self.status_is_error else COLOR_SUCCESS
-            msg_surf = self._font_bold.render(self.status_message, True, msg_color)
-            surface.blit(msg_surf, (panel.x + 35, footer_y))
+            wrapped_lines = _wrap_text(self.status_message, self._font_small, PANEL_W - 70)
+            for line_idx, line in enumerate(wrapped_lines[:2]):
+                msg_surf = self._font_small.render(line, True, msg_color)
+                surface.blit(msg_surf, (panel.x + 35, footer_y + line_idx * 18))
         else:
             hint = 'Use 1-3/Setas + Enter ou Clique no Mouse | Tecla I ou ESC para fechar'
             surface.blit(
-                self._font_small.render(hint, True, COLOR_TEXT_MUTED), (panel.x + 35, footer_y)
+                self._font_small.render(hint, True, COLOR_TEXT_MUTED),
+                (panel.x + 35, footer_y + 10),
             )
 
     def _handle_click(
         self,
         pos: tuple[int, int],
-        items: list[Item],
+        items_by_table: dict[int, Item],
         engine: TrucoEffectHooks | None,
         allow_items: bool,
         context: EffectContext | None = None,
     ) -> bool:
-        """Verifica cliques no botão fechar, nos cards e nos botões de ativação."""
+        """Verifica cliques no botão fechar, nos cards coletados e nos botões de ativação."""
         panel = self._panel_rect(*self._last_surface_size)
 
-        # Fecha o modal se o clique foi no botão X.
         if self._close_button_rect(panel).collidepoint(pos):
             self.close()
             return True
 
-        # Verifica se o clique atingiu o botão de uso ou a área do card.
-        for i in range(min(len(items), 3)):
+        for i, table_num in enumerate(PRELIMINARY_TABLES):
+            item = items_by_table.get(table_num)
+            if item is None:
+                continue
             card_rect, btn_rect = self._card_rects(panel, i)
             if btn_rect.collidepoint(pos):
                 self.selected_index = i
-                self._activate_item(items[i], engine, allow_items, context)
+                self._activate_item(item, engine, allow_items, context)
                 return True
             if card_rect.collidepoint(pos):
-                self.selected_index = i
+                if self.selected_index != i:
+                    self.selected_index = i
+                    self.status_message = ''
                 return True
 
         return True
