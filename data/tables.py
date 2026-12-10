@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from core.truco.bots import BotRole, BotState
+from core.truco.bots import BotArchetype, BotRole, BotState
 from core.truco.states import PlayerState, SeatPosition, TeamId
 
 
 @dataclass(frozen=True)
 class TableConfig:
-    """Define os participantes, falas e recompensa de uma mesa de truco."""
+    """Define os participantes, perfis de IA, falas e recompensa de uma mesa."""
 
     table_id: str
     table_number: int | None
@@ -30,9 +30,16 @@ class TableConfig:
     rival_2_speeches: tuple[str, ...]
     is_boss: bool = False
     reward_item_id: str | None = None
+    partner_archetype: BotArchetype = BotArchetype.CALCULATING
+    partner_drunk: float = 0.0
+    rival_1_archetype: BotArchetype = BotArchetype.CALCULATING
+    rival_1_drunk: float = 0.0
+    rival_2_archetype: BotArchetype = BotArchetype.CALCULATING
+    rival_2_drunk: float = 0.0
 
 
 TABLE_CONFIGS: dict[str, TableConfig] = {
+    # Mesa 1: dupla inicial equilibrando jogo conservador e blefes frequentes
     'mesa_1': TableConfig(
         table_id='mesa_1',
         table_number=1,
@@ -51,7 +58,14 @@ TABLE_CONFIGS: dict[str, TableConfig] = {
         rival_2_bluff=0.6,
         rival_2_speeches=('Essa rodada já é nossa!', 'Pode mandar que eu aceito!'),
         reward_item_id='xray_glasses',
+        partner_archetype=BotArchetype.CALCULATING,
+        partner_drunk=0.0,
+        rival_1_archetype=BotArchetype.CALCULATING,
+        rival_1_drunk=0.0,
+        rival_2_archetype=BotArchetype.AGGRESSIVE,
+        rival_2_drunk=0.1,
     ),
+    # Mesa 2: oponente caótico altamente embriagado ao lado de parceira agressiva
     'mesa_2': TableConfig(
         table_id='mesa_2',
         table_number=2,
@@ -70,7 +84,14 @@ TABLE_CONFIGS: dict[str, TableConfig] = {
         rival_2_bluff=0.25,
         rival_2_speeches=('Aqui não passa nada!', 'Truco na sua cara!'),
         reward_item_id='house_cachaca',
+        partner_archetype=BotArchetype.CALCULATING,
+        partner_drunk=0.1,
+        rival_1_archetype=BotArchetype.CHAOTIC,
+        rival_1_drunk=0.75,
+        rival_2_archetype=BotArchetype.AGGRESSIVE,
+        rival_2_drunk=0.35,
     ),
+    # Mesa 3: veteranos combinando pressão agressiva e leitura calculista
     'mesa_3': TableConfig(
         table_id='mesa_3',
         table_number=3,
@@ -89,7 +110,14 @@ TABLE_CONFIGS: dict[str, TableConfig] = {
         rival_2_bluff=0.4,
         rival_2_speeches=('Copas tá na manga!', 'Vai correr agora?'),
         reward_item_id='marked_deck',
+        partner_archetype=BotArchetype.CALCULATING,
+        partner_drunk=0.0,
+        rival_1_archetype=BotArchetype.AGGRESSIVE,
+        rival_1_drunk=0.15,
+        rival_2_archetype=BotArchetype.CALCULATING,
+        rival_2_drunk=0.1,
     ),
+    # Desafio final: Sr. Ovudo Dumpty como Boss escoltado por capanga agressivo
     'boss_ovudo': TableConfig(
         table_id='boss_ovudo',
         table_number=None,
@@ -112,6 +140,12 @@ TABLE_CONFIGS: dict[str, TableConfig] = {
         rival_2_speeches=('Aqui o patrão nunca perde!', 'Pede doze logo!'),
         is_boss=True,
         reward_item_id=None,
+        partner_archetype=BotArchetype.CALCULATING,
+        partner_drunk=0.0,
+        rival_1_archetype=BotArchetype.BOSS,
+        rival_1_drunk=0.0,
+        rival_2_archetype=BotArchetype.AGGRESSIVE,
+        rival_2_drunk=0.2,
     ),
 }
 
@@ -128,6 +162,7 @@ def get_table_config(table_id: str) -> TableConfig:
     Raises:
         ValueError: Se `table_id` não existir no catálogo de mesas.
     """
+    # Valida a existência da mesa antes de retornar sua configuração
     config = TABLE_CONFIGS.get(table_id)
     if config is None:
         raise ValueError(f'Mesa desconhecida: {table_id}')
@@ -144,6 +179,8 @@ def build_table_players(table_id: str = 'mesa_1') -> tuple[PlayerState, ...]:
         Tupla ordenada com os quatro `PlayerState` da partida.
     """
     config = get_table_config(table_id)
+
+    # Posiciona humano (baixo), rival 1 (direita), parceiro (topo) e rival 2 (esquerda)
     return (
         PlayerState(
             player_id='garto',
@@ -164,6 +201,8 @@ def build_table_players(table_id: str = 'mesa_1') -> tuple[PlayerState, ...]:
                 role=config.rival_1_role,
                 bluff_tendency=config.rival_1_bluff,
                 speech_pool=config.rival_1_speeches,
+                archetype=config.rival_1_archetype,
+                drunk_level=config.rival_1_drunk,
             ),
         ),
         PlayerState(
@@ -177,6 +216,8 @@ def build_table_players(table_id: str = 'mesa_1') -> tuple[PlayerState, ...]:
                 role=BotRole.PARTNER,
                 bluff_tendency=config.partner_bluff,
                 speech_pool=config.partner_speeches,
+                archetype=config.partner_archetype,
+                drunk_level=config.partner_drunk,
             ),
         ),
         PlayerState(
@@ -190,6 +231,8 @@ def build_table_players(table_id: str = 'mesa_1') -> tuple[PlayerState, ...]:
                 role=config.rival_2_role,
                 bluff_tendency=config.rival_2_bluff,
                 speech_pool=config.rival_2_speeches,
+                archetype=config.rival_2_archetype,
+                drunk_level=config.rival_2_drunk,
             ),
         ),
     )

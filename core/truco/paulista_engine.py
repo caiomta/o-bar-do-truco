@@ -4,12 +4,14 @@ from dataclasses import replace
 
 from core.inventory import EffectContext, EffectResult
 from core.truco.betting import BetManager
+from core.truco.bot_policy import TrucoBotPolicy
 from core.truco.bots import (
     BET_SIGNALS,
     CARD_SIGNALS,
     PARTNER_SIGNAL_ACK_SPEECHES,
     BotActionType,
     BotDecision,
+    BotPolicy,
     BotRole,
     PartnerSignal,
 )
@@ -49,6 +51,13 @@ _ACTIVE_HAND_PHASES: frozenset[MatchPhase] = frozenset(
 )
 
 
+class _UnsetTell:
+    """Sentinela interno para diferenciar ausência de ``tell`` de ``None``."""
+
+
+_UNSET_TELL = _UnsetTell()
+
+
 def _build_default_players() -> tuple[PlayerState, ...]:
     """Cria os quatro jogadores padrão da mesa 2v2 a partir de `data.tables`."""
     return build_table_players('mesa_1')
@@ -76,6 +85,7 @@ class PaulistaTrucoEngine:
         players: tuple[PlayerState, ...] | None = None,
         initial_scores: TeamScores | None = None,
         auto_start: bool = True,
+        bot_policy: BotPolicy | None = None,
     ) -> None:
         """Inicializa o motor de Truco Paulista 2v2.
 
@@ -85,12 +95,14 @@ class PaulistaTrucoEngine:
             initial_scores: Placar inicial opcional das duplas.
             auto_start: Se ``True``, inicia automaticamente a primeira mão
                 quando a partida ainda não estiver encerrada.
+            bot_policy: Política opcional de IA utilizada pelos bots da mesa.
         """
         self._deck: Deck = deck if deck is not None else PaulistaDeck()
         table_players = players if players is not None else _build_default_players()
         _validate_players(table_players)
 
         self._bet_manager = BetManager()
+        self._bot_policy: BotPolicy = bot_policy if bot_policy is not None else TrucoBotPolicy()
         scores = initial_scores if initial_scores is not None else TeamScores()
 
         winner_team: TeamId | None = None
@@ -140,6 +152,7 @@ class PaulistaTrucoEngine:
         vira, manilha_rank = self.draw_vira()
         bet = self._bet_manager.reset()
 
+        # Limpa sinais pendentes, falas e tiques da mão anterior nos estados dos bots
         updated_players = tuple(
             replace(
                 player,
@@ -150,6 +163,7 @@ class PaulistaTrucoEngine:
                         pending_signal=None,
                         last_speech=None,
                         is_bluffing=False,
+                        tell=None,
                     )
                     if player.bot_state is not None
                     else None
@@ -664,19 +678,23 @@ class PaulistaTrucoEngine:
         player_id: str,
         speech: str | None = None,
         is_bluffing: bool | None = None,
+        tell: str | None | _UnsetTell = _UNSET_TELL,
     ) -> MatchState:
-        """Registra fala e status de blefe no ``BotState`` do jogador informado.
+        """Registra fala, status de blefe e tique no ``BotState`` do jogador informado.
 
         Args:
             player_id: Identificador do jogador controlado por bot.
             speech: Fala opcional a persistir em ``last_speech`` quando não nula.
             is_bluffing: Estado opcional de blefe a persistir quando não nulo.
+            tell: Tique visível opcional. Quando omitido, preserva o valor atual;
+                quando informado (inclusive ``None``), substitui o tique registrado.
 
         Returns:
             Estado atualizado da partida após registrar o feedback do bot.
         """
         player = self._state.get_player(player_id)
         if player.bot_state is not None:
+            new_tell = player.bot_state.tell if isinstance(tell, _UnsetTell) else tell
             player = replace(
                 player,
                 bot_state=replace(
@@ -685,6 +703,7 @@ class PaulistaTrucoEngine:
                     is_bluffing=(
                         player.bot_state.is_bluffing if is_bluffing is None else is_bluffing
                     ),
+                    tell=new_tell,
                 ),
             )
             self._state = replace(
@@ -696,7 +715,7 @@ class PaulistaTrucoEngine:
         return self._state
 
     def apply_bot_decision(self, player_id: str, decision: BotDecision) -> MatchState:
-        """Executa uma ``BotDecision`` no motor e persiste fala e status de blefe.
+        """Executa uma ``BotDecision`` no motor e persiste fala, blefe e tique.
 
         Args:
             player_id: Identificador do bot responsável pela ação.
@@ -710,9 +729,9 @@ class PaulistaTrucoEngine:
                 possuir ``card_index`` quando exigido.
         """
         if self._state.phase is MatchPhase.AWAITING_HAND_OF_ELEVEN:
-            if decision.action is BotActionType.ACCEPT_TRUCO:
+            if decision.action is BotActionType.ACCEPT_HAND_OF_ELEVEN:
                 self.respond_hand_of_eleven(player_id, True)
-            elif decision.action is BotActionType.FOLD_TRUCO:
+            elif decision.action is BotActionType.FOLD_HAND_OF_ELEVEN:
                 self.respond_hand_of_eleven(player_id, False)
             else:
                 raise ValueError(f'Invalid action for Hand of Eleven: {decision.action}.')
@@ -737,7 +756,166 @@ class PaulistaTrucoEngine:
             player_id,
             speech=decision.speech,
             is_bluffing=decision.is_bluff,
+            tell=decision.tell,
         )
+
+    def resolve_bot_hand_of_eleven(self, policy: BotPolicy | None = None) -> MatchState:
+        """Resolve automaticamente a Mão de 11 quando a dupla com 11 pontos é de bots.
+
+        Args:
+            policy: Política opcional de decisão para sobrescrever a padrão do motor.
+
+        Returns:
+            Estado atualizado após aceitar ou correr na Mão de 11.
+
+        Raises:
+            ValueError: Se não houver Mão de 11 pendente, se a dupla com 11 tiver
+                jogador humano ou se não houver bot disponível na dupla.
+        """
+        # Garante que a partida esteja aguardando decisão de Mão de 11
+        if (
+            self._state.phase is not MatchPhase.AWAITING_HAND_OF_ELEVEN
+            or not self._state.round_state.is_hand_of_eleven
+        ):
+            raise ValueError('No Hand of Eleven decision is pending.')
+
+        # Identifica a dupla com 11 pontos e impede resolução automática se houver humano
+        team_at_eleven = (
+            TeamId.TEAM_A if self._state.scores.team_a == WINNING_SCORE - 1 else TeamId.TEAM_B
+        )
+        if self._team_has_human(team_at_eleven):
+            raise ValueError(
+                f'Cannot auto-resolve Hand of Eleven for {team_at_eleven.value} '
+                'with a human player.'
+            )
+        decider = self._select_team_bot(team_at_eleven)
+        if decider is None or decider.bot_state is None:
+            raise ValueError(f'No bot available in {team_at_eleven.value} for Hand of Eleven.')
+
+        active_policy = policy if policy is not None else self._bot_policy
+        decision = active_policy.decide(self._state, decider.bot_state)
+
+        if decision.action not in (
+            BotActionType.ACCEPT_HAND_OF_ELEVEN,
+            BotActionType.FOLD_HAND_OF_ELEVEN,
+        ):
+            accept = (
+                active_policy.decide_hand_of_eleven(self._state, decider.bot_state)
+                if isinstance(active_policy, TrucoBotPolicy)
+                else True
+            )
+            decision = replace(
+                decision,
+                action=(
+                    BotActionType.ACCEPT_HAND_OF_ELEVEN
+                    if accept
+                    else BotActionType.FOLD_HAND_OF_ELEVEN
+                ),
+            )
+
+        return self.apply_bot_decision(decider.player_id, decision)
+
+    def step_bot_turn(self, policy: BotPolicy | None = None) -> MatchState:
+        """Executa uma única ação autônoma de bot aplicável ao estado atual.
+
+        Args:
+            policy: Política opcional de decisão para sobrescrever a padrão do motor.
+
+        Returns:
+            Estado atualizado da partida (ou inalterado se aguardar jogador humano).
+        """
+        # Não executa ações automáticas se a mão ou a partida já terminaram
+        if self._state.is_finished or self._state.phase is MatchPhase.HAND_FINISHED:
+            return self._state
+
+        active_policy = policy if policy is not None else self._bot_policy
+
+        # Resolve Mão de 11 automaticamente apenas quando a dupla não tem humano
+        if self._state.phase is MatchPhase.AWAITING_HAND_OF_ELEVEN:
+            team_at_eleven = (
+                TeamId.TEAM_A if self._state.scores.team_a == WINNING_SCORE - 1 else TeamId.TEAM_B
+            )
+            if self._team_has_human(team_at_eleven):
+                return self._state
+            return self.resolve_bot_hand_of_eleven(policy=active_policy)
+
+        # Responde ao pedido de truco se a dupla desafiada for controlada por bots
+        if self._state.phase is MatchPhase.AWAITING_TRUCO_RESPONSE:
+            requester_team = self._state.round_state.bet.requester_team
+            if requester_team is None:
+                return self._state
+            challenged_team = TeamId.TEAM_B if requester_team is TeamId.TEAM_A else TeamId.TEAM_A
+            if self._team_has_human(challenged_team):
+                return self._state
+
+            responder = self._select_team_bot(challenged_team)
+            if responder is None or responder.bot_state is None:
+                return self._state
+
+            decision = active_policy.decide(self._state, responder.bot_state)
+            if decision.action not in (
+                BotActionType.ACCEPT_TRUCO,
+                BotActionType.FOLD_TRUCO,
+                BotActionType.RAISE_TRUCO,
+            ):
+                decision = replace(decision, action=BotActionType.ACCEPT_TRUCO)
+            return self.apply_bot_decision(responder.player_id, decision)
+
+        # Executa a jogada ou pedido de truco quando o turno atual é de um bot
+        if self._state.phase is MatchPhase.PLAYING:
+            current = self._state.current_player
+            if current.is_human or current.bot_state is None:
+                return self._state
+
+            decision = active_policy.decide(self._state, current.bot_state)
+            if decision.action is BotActionType.REQUEST_TRUCO or (
+                decision.action is BotActionType.PLAY_CARD and decision.card_index is not None
+            ):
+                return self.apply_bot_decision(current.player_id, decision)
+
+        return self._state
+
+    def run_bot_turns(
+        self,
+        policy: BotPolicy | None = None,
+        max_steps: int = 32,
+    ) -> MatchState:
+        """Avança turnos consecutivos de bots até exigir ação humana ou encerrar a mão.
+
+        Args:
+            policy: Política opcional de decisão para sobrescrever a padrão do motor.
+            max_steps: Limite de segurança de passos consecutivos executados.
+
+        Returns:
+            Estado atualizado da partida após concluir a sequência de bots.
+        """
+        # Avança até o estado estabilizar (turno humano, fim da mão ou limite de segurança)
+        for _ in range(max_steps):
+            previous_state = self._state
+            next_state = self.step_bot_turn(policy=policy)
+            if next_state == previous_state:
+                break
+        return self._state
+
+    def _team_has_human(self, team: TeamId) -> bool:
+        """Verifica se a dupla informada possui um jogador humano."""
+        return any(player.team is team and player.is_human for player in self._state.players)
+
+    def _select_team_bot(self, team: TeamId) -> PlayerState | None:
+        """Seleciona o bot principal da dupla (priorizando ``BotRole.BOSS``)."""
+        team_bots = [
+            player
+            for player in self._state.players
+            if player.team is team and not player.is_human and player.bot_state is not None
+        ]
+        if not team_bots:
+            return None
+
+        # Prioriza a decisão do Boss quando ele estiver na mesa
+        for bot_player in team_bots:
+            if bot_player.bot_state is not None and bot_player.bot_state.role is BotRole.BOSS:
+                return bot_player
+        return team_bots[0]
 
     def _resolve_reveal_target(
         self,
