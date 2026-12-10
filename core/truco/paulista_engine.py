@@ -6,10 +6,13 @@ from core.inventory import EffectContext, EffectResult
 from core.truco.betting import BetManager
 from core.truco.bot_policy import TrucoBotPolicy
 from core.truco.bots import (
+    BET_SIGNALS,
+    CARD_SIGNALS,
+    PARTNER_SIGNAL_ACK_SPEECHES,
     BotActionType,
+    BotDecision,
     BotPolicy,
     BotRole,
-    BotState,
     PartnerSignal,
 )
 from core.truco.cards import Card, CardRank, Deck
@@ -46,6 +49,13 @@ _ACTIVE_HAND_PHASES: frozenset[MatchPhase] = frozenset(
         MatchPhase.AWAITING_HAND_OF_ELEVEN,
     }
 )
+
+
+class _UnsetTell:
+    """Sentinela interno para diferenciar ausência de ``tell`` de ``None``."""
+
+
+_UNSET_TELL = _UnsetTell()
 
 
 def _build_default_players() -> tuple[PlayerState, ...]:
@@ -142,7 +152,7 @@ class PaulistaTrucoEngine:
         vira, manilha_rank = self.draw_vira()
         bet = self._bet_manager.reset()
 
-        # Limpa sinais pendentes e tiques da mão anterior nos estados dos bots
+        # Limpa sinais pendentes, falas e tiques da mão anterior nos estados dos bots
         updated_players = tuple(
             replace(
                 player,
@@ -151,6 +161,7 @@ class PaulistaTrucoEngine:
                     replace(
                         player.bot_state,
                         pending_signal=None,
+                        last_speech=None,
                         is_bluffing=False,
                         tell=None,
                     )
@@ -251,6 +262,7 @@ class PaulistaTrucoEngine:
             current_turn_player_id=next_player.player_id,
             round_state=replace(self._state.round_state, table_cards=new_table_cards),
         )
+        self._consume_partner_signal(player_id, CARD_SIGNALS)
 
         if len(new_table_cards) == len(updated_players):
             return self.resolve_trick()
@@ -333,6 +345,7 @@ class PaulistaTrucoEngine:
             round_state=replace(self._state.round_state, bet=next_bet),
             phase=MatchPhase.AWAITING_TRUCO_RESPONSE,
         )
+        self._consume_partner_signal(player_id, BET_SIGNALS)
         return self._state
 
     def respond_truco(self, player_id: str, response: TrucoResponse) -> MatchState:
@@ -357,6 +370,11 @@ class PaulistaTrucoEngine:
         if responder.team is bet.requester_team:
             raise ValueError('Requester team cannot respond to its own truco request.')
 
+        if response not in (TrucoResponse.ACCEPT, TrucoResponse.FOLD, TrucoResponse.RAISE):
+            raise ValueError(f'Unsupported truco response: {response}.')
+
+        self._consume_partner_signal(player_id, BET_SIGNALS)
+
         if response is TrucoResponse.ACCEPT:
             accepted_bet = self._bet_manager.accept()
             self._state = replace(
@@ -370,16 +388,13 @@ class PaulistaTrucoEngine:
             winner_team, points = self._bet_manager.fold()
             return self._finish_hand(winner_team=winner_team, points=points)
 
-        if response is TrucoResponse.RAISE:
-            raised_bet = self._bet_manager.request_raise(responder.team)
-            self._state = replace(
-                self._state,
-                round_state=replace(self._state.round_state, bet=raised_bet),
-                phase=MatchPhase.AWAITING_TRUCO_RESPONSE,
-            )
-            return self._state
-
-        raise ValueError(f'Unsupported truco response: {response}.')
+        raised_bet = self._bet_manager.request_raise(responder.team)
+        self._state = replace(
+            self._state,
+            round_state=replace(self._state.round_state, bet=raised_bet),
+            phase=MatchPhase.AWAITING_TRUCO_RESPONSE,
+        )
+        return self._state
 
     def respond_hand_of_eleven(self, player_id: str, accept: bool) -> MatchState:
         """Processa a decisão da dupla com 11 pontos na Mão de 11.
@@ -461,7 +476,11 @@ class PaulistaTrucoEngine:
         updated_players = tuple(
             replace(
                 player,
-                bot_state=replace(player.bot_state, pending_signal=signal),
+                bot_state=replace(
+                    player.bot_state,
+                    pending_signal=signal,
+                    last_speech=PARTNER_SIGNAL_ACK_SPEECHES.get(signal),
+                ),
             )
             if player.bot_state is not None and player.bot_state.role is BotRole.PARTNER
             else player
@@ -654,6 +673,92 @@ class PaulistaTrucoEngine:
             message=f'Item {item_id} não possui efeito implementado no motor.',
         )
 
+    def set_bot_feedback(
+        self,
+        player_id: str,
+        speech: str | None = None,
+        is_bluffing: bool | None = None,
+        tell: str | None | _UnsetTell = _UNSET_TELL,
+    ) -> MatchState:
+        """Registra fala, status de blefe e tique no ``BotState`` do jogador informado.
+
+        Args:
+            player_id: Identificador do jogador controlado por bot.
+            speech: Fala opcional a persistir em ``last_speech`` quando não nula.
+            is_bluffing: Estado opcional de blefe a persistir quando não nulo.
+            tell: Tique visível opcional. Quando omitido, preserva o valor atual;
+                quando informado (inclusive ``None``), substitui o tique registrado.
+
+        Returns:
+            Estado atualizado da partida após registrar o feedback do bot.
+        """
+        player = self._state.get_player(player_id)
+        if player.bot_state is not None:
+            new_tell = player.bot_state.tell if isinstance(tell, _UnsetTell) else tell
+            player = replace(
+                player,
+                bot_state=replace(
+                    player.bot_state,
+                    last_speech=player.bot_state.last_speech if speech is None else speech,
+                    is_bluffing=(
+                        player.bot_state.is_bluffing if is_bluffing is None else is_bluffing
+                    ),
+                    tell=new_tell,
+                ),
+            )
+            self._state = replace(
+                self._state,
+                players=tuple(
+                    player if p.player_id == player_id else p for p in self._state.players
+                ),
+            )
+        return self._state
+
+    def apply_bot_decision(self, player_id: str, decision: BotDecision) -> MatchState:
+        """Executa uma ``BotDecision`` no motor e persiste fala, blefe e tique.
+
+        Args:
+            player_id: Identificador do bot responsável pela ação.
+            decision: Decisão estruturada produzida pela política do bot.
+
+        Returns:
+            Estado atualizado da partida após executar a ação e gravar o feedback.
+
+        Raises:
+            ValueError: Se a ação for incompatível com a fase atual ou não
+                possuir ``card_index`` quando exigido.
+        """
+        if self._state.phase is MatchPhase.AWAITING_HAND_OF_ELEVEN:
+            if decision.action is BotActionType.ACCEPT_HAND_OF_ELEVEN:
+                self.respond_hand_of_eleven(player_id, True)
+            elif decision.action is BotActionType.FOLD_HAND_OF_ELEVEN:
+                self.respond_hand_of_eleven(player_id, False)
+            else:
+                raise ValueError(f'Invalid action for Hand of Eleven: {decision.action}.')
+        elif decision.action is BotActionType.PLAY_CARD:
+            if decision.card_index is None:
+                raise ValueError('PLAY_CARD decision requires a card_index.')
+            self.play_card(player_id, decision.card_index)
+        elif decision.action is BotActionType.REQUEST_TRUCO:
+            self.request_truco(player_id)
+        else:
+            response_map = {
+                BotActionType.ACCEPT_TRUCO: TrucoResponse.ACCEPT,
+                BotActionType.FOLD_TRUCO: TrucoResponse.FOLD,
+                BotActionType.RAISE_TRUCO: TrucoResponse.RAISE,
+            }
+            response = response_map.get(decision.action)
+            if response is None:
+                raise ValueError(f'Unsupported bot action: {decision.action}.')
+            self.respond_truco(player_id, response)
+
+        return self.set_bot_feedback(
+            player_id,
+            speech=decision.speech,
+            is_bluffing=decision.is_bluff,
+            tell=decision.tell,
+        )
+
     def resolve_bot_hand_of_eleven(self, policy: BotPolicy | None = None) -> MatchState:
         """Resolve automaticamente a Mão de 11 quando a dupla com 11 pontos é de bots.
 
@@ -690,24 +795,25 @@ class PaulistaTrucoEngine:
         active_policy = policy if policy is not None else self._bot_policy
         decision = active_policy.decide(self._state, decider.bot_state)
 
-        # Registra fala e tique do bot antes de aplicar a decisão no motor
-        self._record_bot_feedback(
-            player_id=decider.player_id,
-            speech=decision.speech,
-            is_bluff=decision.is_bluff,
-            tell=decision.tell,
-        )
+        if decision.action not in (
+            BotActionType.ACCEPT_HAND_OF_ELEVEN,
+            BotActionType.FOLD_HAND_OF_ELEVEN,
+        ):
+            accept = (
+                active_policy.decide_hand_of_eleven(self._state, decider.bot_state)
+                if isinstance(active_policy, TrucoBotPolicy)
+                else True
+            )
+            decision = replace(
+                decision,
+                action=(
+                    BotActionType.ACCEPT_HAND_OF_ELEVEN
+                    if accept
+                    else BotActionType.FOLD_HAND_OF_ELEVEN
+                ),
+            )
 
-        if decision.action is BotActionType.ACCEPT_HAND_OF_ELEVEN:
-            accept = True
-        elif decision.action is BotActionType.FOLD_HAND_OF_ELEVEN:
-            accept = False
-        elif isinstance(active_policy, TrucoBotPolicy):
-            accept = active_policy.decide_hand_of_eleven(self._state, decider.bot_state)
-        else:
-            accept = True
-
-        return self.respond_hand_of_eleven(decider.player_id, accept=accept)
+        return self.apply_bot_decision(decider.player_id, decision)
 
     def step_bot_turn(self, policy: BotPolicy | None = None) -> MatchState:
         """Executa uma única ação autônoma de bot aplicável ao estado atual.
@@ -747,19 +853,13 @@ class PaulistaTrucoEngine:
                 return self._state
 
             decision = active_policy.decide(self._state, responder.bot_state)
-            self._record_bot_feedback(
-                player_id=responder.player_id,
-                speech=decision.speech,
-                is_bluff=decision.is_bluff,
-                tell=decision.tell,
-            )
-            response_map = {
-                BotActionType.ACCEPT_TRUCO: TrucoResponse.ACCEPT,
-                BotActionType.FOLD_TRUCO: TrucoResponse.FOLD,
-                BotActionType.RAISE_TRUCO: TrucoResponse.RAISE,
-            }
-            truco_response = response_map.get(decision.action, TrucoResponse.ACCEPT)
-            return self.respond_truco(responder.player_id, truco_response)
+            if decision.action not in (
+                BotActionType.ACCEPT_TRUCO,
+                BotActionType.FOLD_TRUCO,
+                BotActionType.RAISE_TRUCO,
+            ):
+                decision = replace(decision, action=BotActionType.ACCEPT_TRUCO)
+            return self.apply_bot_decision(responder.player_id, decision)
 
         # Executa a jogada ou pedido de truco quando o turno atual é de um bot
         if self._state.phase is MatchPhase.PLAYING:
@@ -768,16 +868,10 @@ class PaulistaTrucoEngine:
                 return self._state
 
             decision = active_policy.decide(self._state, current.bot_state)
-            self._record_bot_feedback(
-                player_id=current.player_id,
-                speech=decision.speech,
-                is_bluff=decision.is_bluff,
-                tell=decision.tell,
-            )
-            if decision.action is BotActionType.REQUEST_TRUCO:
-                return self.request_truco(current.player_id)
-            if decision.action is BotActionType.PLAY_CARD and decision.card_index is not None:
-                return self.play_card(current.player_id, decision.card_index)
+            if decision.action is BotActionType.REQUEST_TRUCO or (
+                decision.action is BotActionType.PLAY_CARD and decision.card_index is not None
+            ):
+                return self.apply_bot_decision(current.player_id, decision)
 
         return self._state
 
@@ -822,30 +916,6 @@ class PaulistaTrucoEngine:
             if bot_player.bot_state is not None and bot_player.bot_state.role is BotRole.BOSS:
                 return bot_player
         return team_bots[0]
-
-    def _record_bot_feedback(
-        self,
-        player_id: str,
-        speech: str | None,
-        is_bluff: bool,
-        tell: str | None,
-    ) -> None:
-        """Atualiza ``last_speech``, ``is_bluffing`` e ``tell`` no ``BotState`` do jogador."""
-        # Preserva a última fala se a ação atual não emitiu nova frase
-        updated_players: list[PlayerState] = []
-        for player in self._state.players:
-            if player.player_id == player_id and player.bot_state is not None:
-                new_speech = speech if speech is not None else player.bot_state.last_speech
-                updated_bot: BotState = replace(
-                    player.bot_state,
-                    last_speech=new_speech,
-                    is_bluffing=is_bluff,
-                    tell=tell,
-                )
-                updated_players.append(replace(player, bot_state=updated_bot))
-            else:
-                updated_players.append(player)
-        self._state = replace(self._state, players=tuple(updated_players))
 
     def _resolve_reveal_target(
         self,
@@ -928,3 +998,30 @@ class PaulistaTrucoEngine:
         if winner_team is not None and points > 0:
             return self.award_points(winner_team, points)
         return self._state
+
+    def _consume_partner_signal(
+        self,
+        player_id: str,
+        signals: tuple[PartnerSignal, ...],
+    ) -> None:
+        """Limpa ``pending_signal`` do parceiro caso pertença à categoria informada.
+
+        Args:
+            player_id: Identificador do jogador que executou a ação.
+            signals: Tupla de sinais que devem ser consumidos por essa ação.
+        """
+        updated_players = tuple(
+            replace(
+                player,
+                bot_state=replace(player.bot_state, pending_signal=None),
+            )
+            if (
+                player.player_id == player_id
+                and player.bot_state is not None
+                and player.bot_state.role is BotRole.PARTNER
+                and player.bot_state.pending_signal in signals
+            )
+            else player
+            for player in self._state.players
+        )
+        self._state = replace(self._state, players=updated_players)

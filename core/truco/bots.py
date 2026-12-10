@@ -48,6 +48,22 @@ class PartnerSignal(StrEnum):
     HAVE_MANILHA = 'have_manilha'
 
 
+CARD_SIGNALS: tuple[PartnerSignal, ...] = (
+    PartnerSignal.WIN_FIRST,
+    PartnerSignal.HOLD_WEAK,
+)
+BET_SIGNALS: tuple[PartnerSignal, ...] = (
+    PartnerSignal.CAN_TRUCO,
+    PartnerSignal.HAVE_MANILHA,
+)
+PARTNER_SIGNAL_ACK_SPEECHES: dict[PartnerSignal, str] = {
+    PartnerSignal.WIN_FIRST: 'Beleza, vou fazer a primeira.',
+    PartnerSignal.HOLD_WEAK: 'Ok, vou segurar na tranquilidade.',
+    PartnerSignal.CAN_TRUCO: 'Vou meter bronca!',
+    PartnerSignal.HAVE_MANILHA: 'Oxe, simbora então.',
+}
+
+
 @dataclass(frozen=True)
 class BotState:
     """Estado imutável de um bot durante a partida.

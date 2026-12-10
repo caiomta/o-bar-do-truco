@@ -3,6 +3,9 @@
 from core.truco.betting import BetManager
 from core.truco.bot_policy import TrucoBotPolicy
 from core.truco.bots import (
+    BET_SIGNALS,
+    CARD_SIGNALS,
+    PARTNER_SIGNAL_ACK_SPEECHES,
     BotActionType,
     BotArchetype,
     BotDecision,
@@ -44,6 +47,7 @@ from core.truco.states import (
 
 __all__ = [
     'BET_LADDER',
+    'BET_SIGNALS',
     'BetManager',
     'BetState',
     'BotActionType',
@@ -52,6 +56,7 @@ __all__ = [
     'BotPolicy',
     'BotRole',
     'BotState',
+    'CARD_SIGNALS',
     'Card',
     'CardRank',
     'CardSuit',
@@ -61,6 +66,7 @@ __all__ = [
     'MANILHA_BASE_STRENGTH',
     'MatchPhase',
     'MatchState',
+    'PARTNER_SIGNAL_ACK_SPEECHES',
     'PartnerSignal',
     'PaulistaDeck',
     'PaulistaTrucoEngine',
