@@ -37,7 +37,7 @@ from core.truco.states import (
 )
 from data.tables import TABLE_CONFIGS, build_table_players, get_table_config
 from scenes.dialogue import speaker_color, speaker_initials
-from scenes.manager import Scene, SceneContext, SceneManager
+from scenes.manager import Scene, SceneContext, SceneManager, SceneState
 from ui.assets_loader import PORTRAITS, AssetLoader
 from ui.theme import (
     COLOR_HUD_BG,
@@ -249,7 +249,11 @@ class TrucoScene(Scene):
         for event in events:
             is_escape = event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE
             if is_escape and self.manager.previous_state is not None:
-                self.manager.go_back()
+                # a cutscene não pode ser reaberta sem `dialogue_id`: volta direto ao mapa
+                if self.manager.previous_state is SceneState.CUTSCENE:
+                    self.manager.change_scene(SceneState.BAR_MAP)
+                else:
+                    self.manager.go_back()
                 return
 
     def update(self, dt: float) -> None:
