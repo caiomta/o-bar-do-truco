@@ -1,4 +1,5 @@
 """Overlay modal do inventário de coletáveis e itens especiais."""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -39,9 +40,16 @@ class InventoryOverlay:
     """Painel modal que exibe as moedas, contadores e itens coletados pelo jogador."""
 
     def __init__(self, game_state: GameState, assets: AssetLoader | None = None) -> None:
-        """Inicializa o painel fechado e aponta para o estado global do jogo."""
+        """Inicializa o painel fechado, fontes e referência ao estado global do jogo."""
         self.game_state: GameState = game_state
         self.assets: AssetLoader = assets if assets is not None else AssetLoader()
+
+        # Inicializa as fontes uma única vez para evitar recriação a cada frame.
+        if not pygame.font.get_init():
+            pygame.font.init()
+        self._font_title: pygame.font.Font = pygame.font.SysFont('arial', 26, bold=True)
+        self._font_bold: pygame.font.Font = pygame.font.SysFont('arial', 17, bold=True)
+        self._font_small: pygame.font.Font = pygame.font.SysFont('arial', 14)
 
         # Controle visual do modal e do card selecionado (0, 1 ou 2).
         self.is_open: bool = False
@@ -74,10 +82,14 @@ class InventoryOverlay:
         context: EffectContext | None = None,
     ) -> bool:
         """Processa atalhos de teclado e cliques do mouse enquanto o modal está aberto."""
-        # Tecla I ou ESC alternam o inventário de qualquer lugar.
-        if event.type == pygame.KEYDOWN and event.key in (pygame.K_i, pygame.K_ESCAPE):
-            self.toggle()
-            return True
+        # Tecla I alterna o inventário; ESC fecha apenas se o modal já estiver aberto.
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_i:
+                self.toggle()
+                return True
+            if event.key == pygame.K_ESCAPE and self.is_open:
+                self.close()
+                return True
 
         # Se o inventário está fechado, deixa o evento passar para a cena de fundo.
         if not self.is_open:
@@ -193,18 +205,14 @@ class InventoryOverlay:
         pygame.draw.rect(surface, COLOR_HUD_BG, panel, border_radius=12)
         pygame.draw.rect(surface, COLOR_HUD_BORDER, panel, width=3, border_radius=12)
 
-        font_title = pygame.font.SysFont('arial', 26, bold=True)
-        font_bold = pygame.font.SysFont('arial', 17, bold=True)
-        font_small = pygame.font.SysFont('arial', 14)
-
         # Título e botão fechar (X) no topo do painel.
-        title = font_title.render('INVENTÁRIO DE COLETÁVEIS', True, COLOR_TEXT_HIGHLIGHT)
+        title = self._font_title.render('INVENTÁRIO DE COLETÁVEIS', True, COLOR_TEXT_HIGHLIGHT)
         surface.blit(title, (panel.x + 30, panel.y + 20))
 
         close_rect = self._close_button_rect(panel)
         pygame.draw.rect(surface, COLOR_HUD_BUTTON, close_rect, border_radius=6)
         pygame.draw.rect(surface, COLOR_HUD_BORDER, close_rect, width=1, border_radius=6)
-        close_txt = font_bold.render('X', True, COLOR_TEXT)
+        close_txt = self._font_bold.render('X', True, COLOR_TEXT)
         surface.blit(close_txt, close_txt.get_rect(center=close_rect.center))
 
         # Linha divisória entre o cabeçalho e o resumo de coletáveis.
@@ -224,7 +232,7 @@ class InventoryOverlay:
             f'Coletados: {summary["collected"]}/{summary["capacity"]} '
             f'(Disponíveis: {summary["available"]})'
         )
-        coins_surf = font_bold.render(coins_text, True, COLOR_TEXT_HIGHLIGHT)
+        coins_surf = self._font_bold.render(coins_text, True, COLOR_TEXT_HIGHLIGHT)
         surface.blit(coins_surf, (panel.x + 30, header_y + 10))
 
         # Desenha os ícones das moedas das mesas já derrotadas.
@@ -249,7 +257,7 @@ class InventoryOverlay:
             f'Anulação de Truco: {counts[EffectType.CANCEL_TRUCO]}/1  |  '
             f'Troca de Vira: {counts[EffectType.SWAP_VIRA]}/1'
         )
-        types_surf = font_small.render(types_text, True, COLOR_TEXT_MUTED)
+        types_surf = self._font_small.render(types_text, True, COLOR_TEXT_MUTED)
         surface.blit(types_surf, (panel.x + 30, header_y + 36))
 
         # Renderiza os 3 slots de itens (preenchidos ou vazios).
@@ -265,26 +273,26 @@ class InventoryOverlay:
 
             # Slot vazio quando o jogador ainda não venceu a mesa correspondente.
             if i >= len(items):
-                empty_title = font_bold.render(f'Slot Mesa {i + 1}', True, COLOR_TEXT_MUTED)
+                empty_title = self._font_bold.render(f'Slot Mesa {i + 1}', True, COLOR_TEXT_MUTED)
                 surface.blit(empty_title, (card_rect.x + 12, card_rect.y + 20))
-                empty_msg = font_small.render('Item não coletado', True, COLOR_TEXT_MUTED)
+                empty_msg = self._font_small.render('Item não coletado', True, COLOR_TEXT_MUTED)
                 surface.blit(empty_msg, (card_rect.x + 12, card_rect.y + 48))
                 continue
 
             # Cabeçalho, ícone e status (disponível ou consumido) do item.
             item = items[i]
-            badge = font_small.render(f'Mesa {item.source_table}', True, COLOR_TEXT_MUTED)
+            badge = self._font_small.render(f'Mesa {item.source_table}', True, COLOR_TEXT_MUTED)
             surface.blit(badge, (card_rect.x + 12, card_rect.y + 10))
 
             icon = self.assets.item_icon(item.id, size=(64, 64))
             surface.blit(icon, icon.get_rect(center=(card_rect.centerx, card_rect.y + 60)))
 
-            name_surf = font_bold.render(item.name, True, COLOR_TEXT)
+            name_surf = self._font_bold.render(item.name, True, COLOR_TEXT)
             surface.blit(name_surf, (card_rect.x + 12, card_rect.y + 102))
 
             status_color = COLOR_ERROR if item.consumed else COLOR_SUCCESS
             status_label = 'Status: CONSUMIDO' if item.consumed else 'Status: DISPONÍVEL'
-            status_surf = font_small.render(status_label, True, status_color)
+            status_surf = self._font_small.render(status_label, True, status_color)
             surface.blit(status_surf, (card_rect.x + 12, card_rect.y + 125))
 
             pygame.draw.line(
@@ -297,11 +305,12 @@ class InventoryOverlay:
 
             # Quebra a descrição do efeito para caber dentro da largura do card.
             desc_y = card_rect.y + 158
-            for line in wrap_text(item.description, font_small, CARD_W - 24):
+            for line in wrap_text(item.description, self._font_small, CARD_W - 24):
                 surface.blit(
-                    font_small.render(line, True, COLOR_TEXT_MUTED), (card_rect.x + 12, desc_y)
+                    self._font_small.render(line, True, COLOR_TEXT_MUTED),
+                    (card_rect.x + 12, desc_y),
                 )
-                desc_y += font_small.get_linesize()
+                desc_y += self._font_small.get_linesize()
 
             # Botão de ativação na base do card.
             btn_color = COLOR_HUD_BUTTON_HOVER if is_selected else COLOR_HUD_BUTTON
@@ -309,18 +318,20 @@ class InventoryOverlay:
             pygame.draw.rect(surface, border_color, btn_rect, width=1, border_radius=6)
 
             btn_txt_color = COLOR_TEXT if not item.consumed else COLOR_TEXT_MUTED
-            btn_txt = font_bold.render('USAR ITEM', True, btn_txt_color)
+            btn_txt = self._font_bold.render('USAR ITEM', True, btn_txt_color)
             surface.blit(btn_txt, btn_txt.get_rect(center=btn_rect.center))
 
         # Rodapé com feedback da última tentativa de uso ou dica de controles.
         footer_y = panel.bottom - 38
         if self.status_message:
             msg_color = COLOR_ERROR if self.status_is_error else COLOR_SUCCESS
-            msg_surf = font_bold.render(self.status_message, True, msg_color)
+            msg_surf = self._font_bold.render(self.status_message, True, msg_color)
             surface.blit(msg_surf, (panel.x + 35, footer_y))
         else:
             hint = 'Use 1-3/Setas + Enter ou Clique no Mouse | Tecla I ou ESC para fechar'
-            surface.blit(font_small.render(hint, True, COLOR_TEXT_MUTED), (panel.x + 35, footer_y))
+            surface.blit(
+                self._font_small.render(hint, True, COLOR_TEXT_MUTED), (panel.x + 35, footer_y)
+            )
 
     def _handle_click(
         self,

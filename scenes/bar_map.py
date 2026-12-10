@@ -8,6 +8,7 @@ from core.settings import PLAYER_SPEED, SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE
 from data.items import PRELIMINARY_TABLES
 from scenes.manager import Scene, SceneContext, SceneManager, SceneState
 from ui.assets_loader import AssetLoader
+from ui.inventory_overlay import InventoryOverlay
 from ui.theme import (
     COLOR_BOSS,
     COLOR_BOSS_LOCKED,
@@ -81,6 +82,15 @@ INTERACTION_LABELS: dict[str, str] = {
     'mesa_3': 'Mesa 3',
     'boss_ovudo': 'Sr. Ovudo Dumpty',
     'npc_bebado': 'NPC Bêbado',
+}
+
+# roteiro (`data/dialogues/<id>.json`) exibido antes da partida de cada mesa.
+# Ao fim da partida, a cena de truco pode mostrar `<id>_vitoria` ou `<id>_derrota`.
+TABLE_DIALOGUES: dict[str, str] = {
+    'mesa_1': 'mesa_1',
+    'mesa_2': 'mesa_2',
+    'mesa_3': 'mesa_3',
+    'boss_ovudo': 'desafio_final',
 }
 
 TABLE_NUMBERS: dict[str, int] = {
@@ -318,6 +328,7 @@ class BarMapScene(Scene):
         self.hud_font = pygame.font.SysFont('arial', 18, bold=True)
         self.hud_items_font = pygame.font.SysFont('arial', 15, bold=True)
         self.assets = AssetLoader()
+        self.inventory_overlay = InventoryOverlay(self.game_state, assets=self.assets)
         self.floor = self._build_floor()
         self._build_map()
         self._sync_interactable_visuals()
@@ -428,33 +439,38 @@ class BarMapScene(Scene):
     def on_exit(self) -> None:
         """Executa limpeza leve ao sair da cena preservando a posição do jogador."""
         self.pending_interactable = None
+        self.inventory_overlay.close()
         if self.player is not None:
             self.player.clear_move_target()
 
     def handle_events(self, events: list[pygame.event.Event]) -> None:
-        """Processa eventos de teclado (E/Enter/I) e clique do mouse.
+        """Processa eventos do overlay de inventário, teclado (E/Enter/I) e mouse.
 
         Args:
             events: Lista de eventos coletados pelo loop principal do Pygame.
         """
         for event in events:
+            if self.inventory_overlay.handle_event(event, allow_items=False):
+                if self.inventory_overlay.is_open:
+                    self._cancel_pending_movement()
+                continue
             if event.type == pygame.KEYDOWN:
                 if event.key in {pygame.K_e, pygame.K_RETURN, pygame.K_KP_ENTER}:
                     self._check_interaction()
-                elif event.key == pygame.K_i:
-                    self._open_inventory()
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 if self.inventory_button_rect.collidepoint(event.pos):
                     self._open_inventory()
                 elif event.pos[1] >= HUD_BAR_HEIGHT:
                     self._handle_mouse_click(event.pos)
 
+    def _cancel_pending_movement(self) -> None:
+        self.pending_interactable = None
+        if self.player is not None:
+            self.player.clear_move_target()
+
     def _open_inventory(self) -> None:
-        context: SceneContext = {
-            'source': SceneState.BAR_MAP.value,
-            'coins': self.game_state.coins,
-        }
-        self.manager.change_scene(SceneState.INVENTORY, context=context)
+        self._cancel_pending_movement()
+        self.inventory_overlay.open()
 
     def _handle_mouse_click(self, mouse_pos: tuple[int, int]) -> None:
         if self.player is None:
@@ -526,10 +542,8 @@ class BarMapScene(Scene):
             return
 
         if interactable.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked:
-            self._set_feedback(
-                f'Sr. Ovudo Dumpty bloqueado! Colete {REQUIRED_BOSS_COINS} moedas '
-                f'({self.game_state.coins}/{REQUIRED_BOSS_COINS}).',
-                is_error=True,
+            self.manager.change_scene(
+                SceneState.CUTSCENE, context={'dialogue_id': 'boss_bloqueado'}
             )
             return
 
@@ -546,9 +560,24 @@ class BarMapScene(Scene):
                 self.game_state.current_table = table_number
                 context['table_number'] = table_number
         elif interactable.target_state is SceneState.CUTSCENE:
-            context['dialogue_id'] = 'introducao'
+            context['dialogue_id'] = 'npc_bebado'
 
-        self.manager.change_scene(interactable.target_state, context=context)
+        dialogue_id = TABLE_DIALOGUES.get(interactable.event_id)
+        if dialogue_id is None:
+            self.manager.change_scene(interactable.target_state, context=context)
+            return
+
+        # mesas passam antes pelo diálogo de apresentação; o contexto da partida segue
+        # em `next_context`. A cena de truco deve voltar ao mapa com `change_scene`,
+        # pois o `previous_state` dela será `CUTSCENE`.
+        self.manager.change_scene(
+            SceneState.CUTSCENE,
+            context={
+                'dialogue_id': dialogue_id,
+                'next_state': interactable.target_state,
+                'next_context': context,
+            },
+        )
 
     def _format_collectibles_hud(self) -> str:
         parts: list[str] = []
@@ -610,6 +639,9 @@ class BarMapScene(Scene):
             if self.feedback_timer == 0.0:
                 self.feedback_message = ''
 
+        if self.inventory_overlay.is_open:
+            return
+
         if self.player is not None:
             self.player.update(dt, self.walls)
 
@@ -623,7 +655,7 @@ class BarMapScene(Scene):
                     self.pending_interactable = None
 
     def draw(self, surface: pygame.Surface) -> None:
-        """Renderiza o bar, HUD de moedas/coletáveis, marcadores de vitória e avisos.
+        """Renderiza o bar, HUD de moedas/coletáveis, avisos e o modal de inventário.
 
         Args:
             surface: Superfície principal onde a cena será desenhada.
@@ -702,3 +734,5 @@ class BarMapScene(Scene):
                 hint_color,
                 topleft=(20, 688),
             )
+
+        self.inventory_overlay.draw(surface)
