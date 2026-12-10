@@ -7,9 +7,6 @@ from pathlib import Path
 import pygame
 
 from core.audio_config import MUSIC_FILES, MUSIC_VOLUME, SFX_FILES, SFX_VOLUME
-from ui.theme import COLOR_HUD_BG, COLOR_TEXT
-
-MUTE_INDICATOR_TEXT = 'Som desligado [M]'
 
 
 class AudioManager:
@@ -29,7 +26,6 @@ class AudioManager:
         self.sfx_volume = SFX_VOLUME
         self.current_music: str | None = None
         self._sounds: dict[str, pygame.mixer.Sound] = {}
-        self._indicator_font: pygame.font.Font | None = None
 
         try:
             if not pygame.mixer.get_init():
@@ -86,10 +82,9 @@ class AudioManager:
             print(f'[AudioManager] Música não encontrada: {path}')
             return
 
-        if self.current_music == scene and pygame.mixer.music.get_busy():
-            return
-
         try:
+            if self.current_music == scene and pygame.mixer.music.get_busy():
+                return
             pygame.mixer.music.load(str(path))
             # volume zero antes do play evita o estalo de tocar e pausar em seguida
             pygame.mixer.music.set_volume(0.0 if self.muted else self.music_volume)
@@ -139,6 +134,9 @@ class AudioManager:
         if self.enabled:
             try:
                 pygame.mixer.music.set_volume(0.0 if self.muted else self.music_volume)
+                if self.muted:
+                    # interrompe na hora os efeitos longos, como vitória e derrota
+                    pygame.mixer.stop()
             except (pygame.error, RuntimeError) as error:
                 print(f'[AudioManager] Não foi possível alternar o mute: {error}')
         return self.muted
@@ -156,21 +154,6 @@ class AudioManager:
             self.toggle_mute()
             return True
         return False
-
-    def draw_mute_indicator(self, surface: pygame.Surface) -> None:
-        """Mostra um aviso no canto inferior direito enquanto o som estiver desligado.
-
-        Args:
-            surface: Superfície principal da tela.
-        """
-        if not self.muted:
-            return
-        if self._indicator_font is None:
-            self._indicator_font = pygame.font.SysFont('arial', 16, bold=True)
-        text = self._indicator_font.render(MUTE_INDICATOR_TEXT, True, COLOR_TEXT)
-        rect = text.get_rect(bottomright=(surface.get_width() - 12, surface.get_height() - 10))
-        pygame.draw.rect(surface, COLOR_HUD_BG, rect.inflate(16, 8), border_radius=6)
-        surface.blit(text, rect)
 
     def set_music_volume(self, volume: float) -> None:
         """Ajusta o volume da trilha.

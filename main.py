@@ -14,6 +14,7 @@ from scenes.main_menu import MainMenuScene
 from scenes.manager import SceneManager, SceneState
 from scenes.placeholders import PlaceholderScene
 from scenes.truco_match import TrucoScene
+from ui.mute_indicator import MuteIndicator
 
 
 def _build_scene_manager(game_state: GameState) -> SceneManager:
@@ -102,8 +103,11 @@ def main() -> None:
     clock = pygame.time.Clock()
 
     audio = AudioManager()
+    mute_indicator = MuteIndicator()
     game_state = GameState()
     manager = _build_scene_manager(game_state)
+    # deixa o áudio ao alcance das cenas: `self.manager.audio.play_sfx(...)`
+    manager.audio = audio
     manager.change_scene(SceneState.MAIN_MENU)
     last_audio: tuple[SceneState | None, int, int] = (None, 0, 0)
 
@@ -120,7 +124,8 @@ def main() -> None:
         manager.update(dt)
         last_audio = _sync_audio(audio, manager, game_state, last_audio)
         manager.draw(screen)
-        audio.draw_mute_indicator(screen)
+        if audio.muted:
+            mute_indicator.draw(screen)
         pygame.display.flip()
 
     audio.shutdown()
