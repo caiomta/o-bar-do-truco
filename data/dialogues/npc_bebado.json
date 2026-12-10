@@ -4,18 +4,22 @@
   "falas": [
     {
       "personagem": "NPC Bêbado",
+      "retrato": "npc_bebado",
       "texto": "Ô, Gartô! Chega mais… hic! Vou te dar umas dicas de graça."
     },
     {
       "personagem": "NPC Bêbado",
+      "retrato": "npc_bebado",
       "texto": "Repara no parceiro: se ele piscar, é manilha. Se coçar o nariz… pode ser só rinite."
     },
     {
       "personagem": "NPC Bêbado",
+      "retrato": "npc_bebado",
       "texto": "Blefe bom é com cara séria. Quem ri antes de pedir truco tá com mão fraca."
     },
     {
       "personagem": "NPC Bêbado",
+      "retrato": "npc_bebado",
       "texto": "E guarda o que ganhar nas mesas: óculos, cachaça, baralho… Contra o Ovudo, todo truque vale."
     },
     {
