@@ -14,7 +14,14 @@ from core.truco.bots import (
 )
 from core.truco.cards import CardRank
 from core.truco.rules import MANILHA_BASE_STRENGTH, get_card_strength
-from core.truco.states import BET_LADDER, MatchPhase, MatchState, PlayerState
+from core.truco.states import (
+    BET_LADDER,
+    MatchPhase,
+    MatchState,
+    PlayerState,
+    TeamId,
+    TrickOutcome,
+)
 
 # Tiques observáveis exibidos conforme o arquétipo e o estado emocional do bot
 _AGGRESSIVE_BLUFF_TELLS: tuple[str, ...] = (
@@ -207,7 +214,12 @@ class TrucoBotPolicy:
                     is_bluff=is_bluff,
                     tell=self._pick_tell(archetype, is_bluff, pressured=True, bot_state=bot_state),
                 )
-            return BotDecision(action=BotActionType.FOLD_TRUCO)
+            return BotDecision(
+                action=BotActionType.FOLD_TRUCO,
+                tell=self._pick_tell(
+                    archetype, is_bluff=False, pressured=True, bot_state=bot_state
+                ),
+            )
 
         # Caótico reage de forma imprevisível conforme o nível de embriaguez
         if archetype is BotArchetype.CHAOTIC:
@@ -261,7 +273,12 @@ class TrucoBotPolicy:
                         bot_state=bot_state,
                     ),
                 )
-            return BotDecision(action=BotActionType.FOLD_TRUCO)
+            return BotDecision(
+                action=BotActionType.FOLD_TRUCO,
+                tell=self._pick_tell(
+                    archetype, is_bluff=False, pressured=True, bot_state=bot_state
+                ),
+            )
 
         # Calculista segue a heurística conservadora padrão de força da mão
         if can_raise and max_strength >= MANILHA_BASE_STRENGTH + 2:
@@ -349,11 +366,17 @@ class TrucoBotPolicy:
         if max_strength >= MANILHA_BASE_STRENGTH or strong_cards >= 2:
             return True
 
-        # Boss aproveita vantagem parcial após vazas já disputadas
-        if archetype is BotArchetype.BOSS and round_state.trick_winners and max_strength >= 7:
+        # Boss aproveita vantagem parcial quando venceu ou empatou a primeira vaza
+        own_outcome = TrickOutcome.TEAM_A if player.team is TeamId.TEAM_A else TrickOutcome.TEAM_B
+        if (
+            archetype is BotArchetype.BOSS
+            and round_state.trick_winners
+            and round_state.trick_winners[0] in (own_outcome, TrickOutcome.DRAW)
+            and max_strength >= 7
+        ):
             return True
 
-        bluff_chance = bot_state.bluff_tendency * (0.45 if bot_state.role is BotRole.BOSS else 0.3)
+        bluff_chance = bot_state.bluff_tendency * (0.45 if archetype is BotArchetype.BOSS else 0.3)
         return self._rng.random() < bluff_chance
 
     def _choose_card_index(

@@ -4,6 +4,7 @@ from core.truco.betting import BetManager
 from core.truco.bot_policy import TrucoBotPolicy
 from core.truco.bots import (
     BotActionType,
+    BotArchetype,
     BotDecision,
     BotPolicy,
     BotRole,
@@ -46,6 +47,7 @@ __all__ = [
     'BetManager',
     'BetState',
     'BotActionType',
+    'BotArchetype',
     'BotDecision',
     'BotPolicy',
     'BotRole',

@@ -664,7 +664,8 @@ class PaulistaTrucoEngine:
             Estado atualizado após aceitar ou correr na Mão de 11.
 
         Raises:
-            ValueError: Se não houver Mão de 11 pendente ou nenhum bot na dupla com 11.
+            ValueError: Se não houver Mão de 11 pendente, se a dupla com 11 tiver
+                jogador humano ou se não houver bot disponível na dupla.
         """
         # Garante que a partida esteja aguardando decisão de Mão de 11
         if (
@@ -673,10 +674,15 @@ class PaulistaTrucoEngine:
         ):
             raise ValueError('No Hand of Eleven decision is pending.')
 
-        # Identifica a dupla com 11 pontos e delega a escolha ao bot principal
+        # Identifica a dupla com 11 pontos e impede resolução automática se houver humano
         team_at_eleven = (
             TeamId.TEAM_A if self._state.scores.team_a == WINNING_SCORE - 1 else TeamId.TEAM_B
         )
+        if self._team_has_human(team_at_eleven):
+            raise ValueError(
+                f'Cannot auto-resolve Hand of Eleven for {team_at_eleven.value} '
+                'with a human player.'
+            )
         decider = self._select_team_bot(team_at_eleven)
         if decider is None or decider.bot_state is None:
             raise ValueError(f'No bot available in {team_at_eleven.value} for Hand of Eleven.')
