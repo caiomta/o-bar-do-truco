@@ -535,10 +535,8 @@ class BarMapScene(Scene):
             return
 
         if interactable.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked:
-            self._set_feedback(
-                f'Sr. Ovudo Dumpty bloqueado! Colete {REQUIRED_BOSS_COINS} moedas '
-                f'({self.game_state.coins}/{REQUIRED_BOSS_COINS}).',
-                is_error=True,
+            self.manager.change_scene(
+                SceneState.CUTSCENE, context={'dialogue_id': 'boss_bloqueado'}
             )
             return
 
