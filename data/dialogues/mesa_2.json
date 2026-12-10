@@ -1,0 +1,53 @@
+{
+  "id_cena": "mesa_2",
+  "proxima_cena": "truco",
+  "falas": [
+    {
+      "personagem": "D'Arby Apostador",
+      "retrato": "darby",
+      "texto": "Bom! Adoro uma aposta… e você tem cara de quem vai pedir seis."
+    },
+    {
+      "personagem": "Williana",
+      "retrato": "williana",
+      "texto": "Deixa eu medir sua pressão… subiu. Isso é blefe, Gartô."
+    },
+    {
+      "personagem": "Gartô",
+      "retrato": "garto",
+      "expressao": "preocupado",
+      "texto": "Que blefe? Eu nem olhei minhas cartas!"
+    },
+    {
+      "personagem": "Lucas",
+      "retrato": "lucas",
+      "texto": "Relaxa, Gartô. Truco é igual futevôlei: é tudo no toque."
+    },
+    {
+      "personagem": "Lucas",
+      "retrato": "lucas",
+      "texto": "Truco! De boa, sem pressão… mas truco."
+    },
+    {
+      "personagem": "Williana",
+      "retrato": "williana",
+      "texto": "Respira fundo. Esse truco vai doer um pouquinho."
+    },
+    {
+      "personagem": "D'Arby Apostador",
+      "retrato": "darby",
+      "texto": "Sei quando estão blefando. Os dedos nunca mentem, Gartô."
+    },
+    {
+      "personagem": "D'Arby Apostador",
+      "retrato": "darby",
+      "texto": "Aposto minha alma nessa mão. Brincadeira… só a cerveja."
+    },
+    {
+      "personagem": "Gartô",
+      "retrato": "garto",
+      "expressao": "determinado",
+      "texto": "Então aposta em mim, D'Arby. Dá as cartas!"
+    }
+  ]
+}

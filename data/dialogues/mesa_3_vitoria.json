@@ -1,0 +1,27 @@
+{
+  "id_cena": "mesa_3_vitoria",
+  "proxima_cena": "bar_map",
+  "falas": [
+    {
+      "personagem": "Seu Madrugada",
+      "retrato": "seu_madrugada",
+      "texto": "Não existe carta ruim, existe jogador sem paciência."
+    },
+    {
+      "personagem": "Tirion Lannistrago",
+      "retrato": "tirion",
+      "texto": "Perdi. Mas ainda tenho o vinho, e o vinho nunca me abandona."
+    },
+    {
+      "personagem": "Tsuneide",
+      "retrato": "tsuneide",
+      "texto": "Quando eu ganho, alguma coisa ruim acontece. Ganha você, então!"
+    },
+    {
+      "personagem": "Gartô",
+      "retrato": "garto",
+      "expressao": "determinado",
+      "texto": "Moeda de ouro e o Baralho Marcado! Mais uma mesa no bolso."
+    }
+  ]
+}

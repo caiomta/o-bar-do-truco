@@ -1,0 +1,22 @@
+{
+  "id_cena": "mesa_2_derrota",
+  "proxima_cena": "bar_map",
+  "falas": [
+    {
+      "personagem": "Williana",
+      "retrato": "williana",
+      "texto": "Diagnóstico: mão fraca. Tratamento: corre."
+    },
+    {
+      "personagem": "Lucas",
+      "retrato": "lucas",
+      "texto": "Perdeu? Tranquilo, amanhã tem areia e revanche."
+    },
+    {
+      "personagem": "Gartô",
+      "retrato": "garto",
+      "expressao": "preocupado",
+      "texto": "Vou precisar de outra rodada… e de um remédio pra pressão."
+    }
+  ]
+}
