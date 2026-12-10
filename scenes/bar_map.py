@@ -38,8 +38,8 @@ BAR_LAYOUT = [
     'W.............W....W',
     'W..1.......2..W..O.W',  # 1, 2, 3 = Mesas livres | O = Sr. Ovudo Dumpty (Boss)
     'W.............W....W',
-    'W........P.........W',  # P = Gartô Baleno (Player)
-    'W..................W',
+    'W........P....V....W',  # P = Gartô Baleno (Player) | V = cordão VIP (some com 3/3)
+    'W.............V....W',
     'W..3..........W....W',
     'W.............W....W',
     'W......N......W....W',  # N = NPC bêbado
@@ -52,6 +52,10 @@ FEEDBACK_DURATION = 2.5
 REQUIRED_BOSS_COINS = len(PRELIMINARY_TABLES)
 
 HUD_BAR_HEIGHT = TILE_SIZE
+
+# sala VIP do Boss, em tiles (colunas 15-18, linhas 1-9): piso com tapete
+_VIP_ROOM_TILES = pygame.Rect(15, 1, 4, 9)
+VIP_ROPE_CELL = 'V'
 HUD_MARGIN_X = 20
 HUD_COIN_SIZE = 28
 HUD_COIN_GAP = 4
@@ -69,6 +73,7 @@ _CELL_SPRITES: dict[str, str] = {
     'O': 'ovudo',
     'N': 'npc_bebado',
     'P': 'garto',
+    VIP_ROPE_CELL: 'vip_rope',
 }
 INVENTORY_BUTTON_RECT = pygame.Rect(SCREEN_WIDTH - 180, 12, 160, 40)
 
@@ -78,6 +83,7 @@ INTERACTION_TARGETS: dict[str, SceneState] = {
     'mesa_3': SceneState.TRUCO,
     'boss_ovudo': SceneState.TRUCO,
     'npc_bebado': SceneState.CUTSCENE,
+    'vip_rope': SceneState.CUTSCENE,
 }
 
 INTERACTION_LABELS: dict[str, str] = {
@@ -86,6 +92,7 @@ INTERACTION_LABELS: dict[str, str] = {
     'mesa_3': 'Mesa 3',
     'boss_ovudo': 'Sr. Ovudo Dumpty',
     'npc_bebado': 'NPC Bêbado',
+    'vip_rope': 'Sala VIP',
 }
 
 # roteiro (`data/dialogues/<id>.json`) exibido antes da partida de cada mesa.
@@ -102,6 +109,9 @@ TABLE_NUMBERS: dict[str, int] = {
     'mesa_2': 2,
     'mesa_3': 3,
 }
+
+# objetos que ficam trancados (abrem `boss_bloqueado`) até o jogador ter 3/3 moedas
+VIP_LOCKED_EVENTS: frozenset[str] = frozenset({'boss_ovudo', 'vip_rope'})
 
 COLLECTIBLE_HUD_SPECS: tuple[tuple[str, str], ...] = (
     ('xray_glasses', 'Óculos (Revelação)'),
@@ -322,6 +332,7 @@ class BarMapScene(Scene):
         self.interactables = pygame.sprite.Group()
         self.all_sprites = pygame.sprite.Group()
         self.player: Player | None = None
+        self.vip_rope: Interactable | None = None
         self.pending_interactable: Interactable | None = None
         self.last_context: SceneContext = {}
         self.feedback_message: str = ''
@@ -366,6 +377,11 @@ class BarMapScene(Scene):
         for y in range(0, len(BAR_LAYOUT) * TILE_SIZE, TILE_SIZE):
             for x in range(0, len(BAR_LAYOUT[0]) * TILE_SIZE, TILE_SIZE):
                 floor.blit(tile, (x, y))
+
+        carpet = self.assets.sprite('vip_carpet', (TILE_SIZE, TILE_SIZE))
+        for row in range(_VIP_ROOM_TILES.top, _VIP_ROOM_TILES.bottom):
+            for col in range(_VIP_ROOM_TILES.left, _VIP_ROOM_TILES.right):
+                floor.blit(carpet, (col * TILE_SIZE, row * TILE_SIZE))
         return floor
 
     def _draw_text(
@@ -385,6 +401,7 @@ class BarMapScene(Scene):
         return self.assets.sprite(_CELL_SPRITES[cell], size)
 
     def _build_map(self) -> None:
+        rope_tiles: list[pygame.Rect] = []
         for row_idx, row in enumerate(BAR_LAYOUT):
             for col_idx, cell in enumerate(row):
                 x = col_idx * TILE_SIZE
@@ -414,6 +431,30 @@ class BarMapScene(Scene):
                     self.player = Player(x, y)
                     self.player.image = self._sprite_for(cell, self.player.rect.size)
                     self.all_sprites.add(self.player)
+                elif cell == VIP_ROPE_CELL:
+                    rope_tiles.append(pygame.Rect(x, y, TILE_SIZE, TILE_SIZE))
+
+        if rope_tiles:
+            self.vip_rope = self._build_vip_rope(rope_tiles)
+
+    def _build_vip_rope(self, tiles: list[pygame.Rect]) -> Interactable:
+        """Cria o cordão VIP como um único objeto sólido cobrindo toda a passagem."""
+        area = tiles[0].unionall(tiles[1:])
+        rope = Interactable(
+            area.x,
+            area.y,
+            area.width,
+            area.height,
+            COLOR_BOSS_LOCKED,
+            'vip_rope',
+            INTERACTION_TARGETS['vip_rope'],
+        )
+        image = pygame.Surface(area.size, pygame.SRCALPHA)
+        tile_sprite = self._sprite_for(VIP_ROPE_CELL, (TILE_SIZE, TILE_SIZE))
+        for tile in tiles:
+            image.blit(tile_sprite, (tile.x - area.x, tile.y - area.y))
+        rope.set_sprite(image)
+        return rope
 
     def _get_table_number(self, event_id: str) -> int | None:
         return TABLE_NUMBERS.get(event_id)
@@ -424,7 +465,28 @@ class BarMapScene(Scene):
             return False
         return self.game_state.is_table_defeated(table_number)
 
+    def _is_vip_locked(self, event_id: str) -> bool:
+        return event_id in VIP_LOCKED_EVENTS and not self.game_state.is_boss_unlocked
+
+    def _sync_vip_rope(self) -> None:
+        """Mostra o cordão (sólido) com menos de 3 moedas e o libera com 3/3.
+
+        Volta a aparecer se o estado for reiniciado (Jogar Novamente).
+        """
+        if self.vip_rope is None:
+            return
+        if self.game_state.is_boss_unlocked:
+            if self.vip_rope.alive():
+                self.vip_rope.kill()
+                if self.pending_interactable is self.vip_rope:
+                    self.pending_interactable = None
+        elif not self.vip_rope.alive():
+            self.walls.add(self.vip_rope)
+            self.interactables.add(self.vip_rope)
+            self.all_sprites.add(self.vip_rope)
+
     def _sync_interactable_visuals(self) -> None:
+        self._sync_vip_rope()
         for obj in self.interactables:
             if not isinstance(obj, Interactable):
                 continue
@@ -562,7 +624,7 @@ class BarMapScene(Scene):
             self._set_feedback(f'{table_label} já foi vencida! Escolha outra mesa.', is_error=True)
             return
 
-        if interactable.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked:
+        if self._is_vip_locked(interactable.event_id):
             self.manager.change_scene(
                 SceneState.CUTSCENE, context={'dialogue_id': 'boss_bloqueado'}
             )
@@ -696,9 +758,7 @@ class BarMapScene(Scene):
         # desenha rótulos, status e contorno de destaque nos objetos interativos
         for obj in self.interactables:
             if isinstance(obj, Interactable):
-                is_boss_locked = (
-                    obj.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked
-                )
+                is_boss_locked = self._is_vip_locked(obj.event_id)
                 is_defeated = self._is_table_defeated(obj.event_id)
 
                 if obj is highlighted:
@@ -726,7 +786,7 @@ class BarMapScene(Scene):
             self._draw_text(surface, self.feedback_message, self.feedback_color, topleft=(20, 688))
         elif nearby is not None:
             nearby_name = INTERACTION_LABELS.get(nearby.event_id, nearby.event_id)
-            if nearby.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked:
+            if self._is_vip_locked(nearby.event_id):
                 prompt_text = (
                     f'{nearby_name} trancado ({self.game_state.coins}/{REQUIRED_BOSS_COINS} '
                     'moedas) - Pressione [E/Enter] ou clique'
@@ -741,7 +801,7 @@ class BarMapScene(Scene):
             self._draw_text(surface, prompt_text, prompt_color, topleft=(20, 688))
         elif hovered is not None:
             hovered_name = INTERACTION_LABELS.get(hovered.event_id, hovered.event_id)
-            if hovered.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked:
+            if self._is_vip_locked(hovered.event_id):
                 hint_color = COLOR_ERROR
             elif self._is_table_defeated(hovered.event_id):
                 hint_color = COLOR_TEXT_MUTED
