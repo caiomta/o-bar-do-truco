@@ -45,7 +45,6 @@ O rascunho inicial previa "cada um por si" com 4 jogadores. A equipe trocou para
 * **Sinais:** Gartô pode mandar sinais ao parceiro para combinar a jogada.
 
 ⏳ Pendências desta seção:
-* layout da mesa 2v2: **#19**, na **PR #70**, aguardando aprovação;
 * controles de jogada, turnos dos bots e apostas: **#20** (@willianabeatriz), na PR #67;
 * sinais para o parceiro e reações dos bots: **#21** (@willianabeatriz), na PR #65;
 * IA do parceiro e sistema de sinais: **#12** (@caiomta).
@@ -86,7 +85,7 @@ Cada mesa preliminar dá um item. Os itens são guardados no inventário e usado
 | Baralho Marcado | Mesa 3 | Troca a vira da rodada atual, mudando a manilha. |
 
 ⏳ Pendências desta seção:
-* efeitos protótipo no motor: **#14** (@nataliabourbon);
+* efeitos protótipo no motor: **#14** (@0guruzet);
 * poderes definitivos na mesa do Boss: **#25** (@0guruzet);
 * overlay do inventário: **#18** (@0guruzet), na PR #68.
 
@@ -105,12 +104,13 @@ Cada mesa preliminar dá um item. Os itens são guardados no inventário e usado
 ⏳ Pendências desta seção:
 * roteiros dos finais: **#26** (@jva2-cyber e @mfss95), com os diálogos na **PR #59**, aguardando aprovação;
 * batalha final e disparo dos finais: **#28** (@nataliabourbon);
-* gatilho imediato de derrota: **#23** (@caiomta);
-* telas de fim de jogo e reinício: **#22** (@jva2-cyber), na PR #66.
+* gatilho imediato de derrota: **#23** (@caiomta).
+
+As telas de vitória, derrota e reinício (**#22**) já estão no jogo, entregues na **PR #74**.
 
 ---
 
 ## 7. Direção de arte e áudio
 
 * **Arte:** pixel art de boteco, com sprites do bar, cartas e retratos dos personagens (concluída na #45).
-* ⏳ **Áudio:** trilha sonora de boteco e efeitos sonoros: **#46** (@jva2-cyber).
+* ⏳ **Áudio:** trilha sonora de boteco e efeitos sonoros: **#46** (@jva2-cyber), na **PR #73**, aguardando aprovação.

@@ -110,11 +110,21 @@ O documento de design completo (GDD) está em [docs/ideia.md](docs/ideia.md).
 
 O contador de moedas e de itens por tipo aparece no topo da tela do bar.
 
-> ⏳ Os efeitos acima são os previstos em `data/items.py`. Os poderes definitivos na mesa do Boss são a **#25** (@0guruzet), e os efeitos protótipo no motor são a **#14** (@nataliabourbon). O overlay do inventário é a **#18** (@0guruzet), na PR #68.
+> ⏳ Os efeitos acima são os previstos em `data/items.py`. Os poderes definitivos na mesa do Boss são a **#25** (@0guruzet), e os efeitos protótipo no motor são a **#14** (@0guruzet). O overlay do inventário é a **#18** (@0guruzet), na PR #68.
 
 ---
 
 ## ⌨️ Controles
+
+### No menu e nas telas finais
+
+| Ação | Teclado | Mouse |
+|------|---------|-------|
+| Escolher a opção | `↑` `↓` | Passar o mouse sobre a opção |
+| Confirmar | `Enter` | Clique na opção |
+| Voltar de **Controles / Como Jogar** | `Esc` | — |
+
+O menu tem **Jogar**, **Controles / Como Jogar** e **Sair**. As telas de vitória e derrota têm **Jogar Novamente** e **Voltar ao Menu Inicial**.
 
 ### No bar
 
@@ -135,12 +145,11 @@ O contador de moedas e de itens por tipo aparece no topo da tela do bar.
 
 > ⏳ Pendente:
 > - jogar cartas, pedir truco e responder apostas: **#20** (@willianabeatriz), na PR #67;
-> - sinais para o parceiro: **#21** (@willianabeatriz), na PR #65;
-> - o layout da mesa é a **#19**, na **PR #70**, aguardando aprovação.
+> - sinais para o parceiro: **#21** (@willianabeatriz), na PR #65.
 
 ### Áudio
 
-> ⏳ Pendente: **#46** (@jva2-cyber).
+> ⏳ Pendente: **#46** (@jva2-cyber), na **PR #73**, aguardando aprovação.
 
 ---
 
@@ -156,8 +165,11 @@ o-bar-do-truco/
 │   └── truco/           # motor do Truco Paulista 2v2
 ├── scenes/              # telas do jogo
 │   ├── manager.py       # SceneManager, SceneState e a classe base Scene
+│   ├── main_menu.py     # MainMenuScene: menu inicial (e a base OptionsScene)
 │   ├── bar_map.py       # BarMapScene: exploração do bar
 │   ├── dialogue.py      # DialogueScene: caixas de diálogo com retrato
+│   ├── truco_match.py   # TrucoScene: mesa de truco 2v2
+│   ├── end_screen.py    # EndScreenScene: telas de vitória e derrota
 │   └── placeholders.py  # telas provisórias
 ├── ui/                  # aparência
 │   ├── theme.py         # cores
@@ -177,10 +189,14 @@ o-bar-do-truco/
 | Classe | Arquivo | Responsabilidade |
 |--------|---------|------------------|
 | `SceneManager` | `scenes/manager.py` | Troca as cenas e repassa eventos, atualização e desenho para a cena ativa. |
-| `Scene` | `scenes/manager.py` | Classe base: toda cena implementa `handle_events`, `update` e `draw`. |
+| `Scene` | `scenes/manager.py` | Classe base: toda cena implementa `on_enter`, `on_exit`, `handle_events`, `update` e `draw`. |
 | `BarMapScene` | `scenes/bar_map.py` | Salão do bar, colisões, HUD de moedas e itens, e interação com mesas. |
 | `Player`, `Interactable`, `Obstacle` | `scenes/bar_map.py` | Sprites do bar: Gartô, mesas e NPCs, paredes e balcão. |
+| `OptionsScene` | `scenes/main_menu.py` | Base das telas com título, texto e opções navegáveis por teclado e mouse. |
+| `MainMenuScene` | `scenes/main_menu.py` | Menu inicial: Jogar, Controles / Como Jogar e Sair. |
 | `DialogueScene` | `scenes/dialogue.py` | Mostra as falas com retrato e segue para a próxima cena. |
+| `TrucoScene` | `scenes/truco_match.py` | Mesa de truco 2v2: jogadores, cartas, vira, placar e aposta na tela. |
+| `EndScreenScene` | `scenes/end_screen.py` | Telas de vitória e derrota, com Jogar Novamente e Voltar ao Menu Inicial. |
 | `GameState` | `core/game_state.py` | Progresso da partida: moedas, mesas vencidas e Boss liberado. |
 | `Inventory` | `core/inventory.py` | Guarda os itens especiais e aplica os efeitos. |
 | `PaulistaTrucoEngine` | `core/truco/paulista_engine.py` | Regras do Truco Paulista 2v2: vazas, pontos, apostas, mão de 11 e mão de ferro. |
@@ -191,8 +207,6 @@ o-bar-do-truco/
 | `Item` | `data/items.py` | Item especial: nome, mesa de origem e tipo de efeito. |
 | `DialogueScript` | `data/dialogues/dialogue_loader.py` | Lê e valida os roteiros em JSON. |
 | `AssetLoader` | `ui/assets_loader.py` | Carrega as imagens e desenha uma versão por código quando falta o PNG. |
-
-> ⏳ A cena da mesa de truco (`TrucoScene`) está na **PR #70** (#19), aguardando aprovação. Até lá, a mesa usa uma tela provisória.
 
 ---
 
