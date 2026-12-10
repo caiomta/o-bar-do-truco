@@ -83,6 +83,15 @@ INTERACTION_LABELS: dict[str, str] = {
     'npc_bebado': 'NPC Bêbado',
 }
 
+# roteiro (`data/dialogues/<id>.json`) exibido antes da partida de cada mesa.
+# Ao fim da partida, a cena de truco pode mostrar `<id>_vitoria` ou `<id>_derrota`.
+TABLE_DIALOGUES: dict[str, str] = {
+    'mesa_1': 'mesa_1',
+    'mesa_2': 'mesa_2',
+    'mesa_3': 'mesa_3',
+    'boss_ovudo': 'desafio_final',
+}
+
 TABLE_NUMBERS: dict[str, int] = {
     'mesa_1': 1,
     'mesa_2': 2,
@@ -526,10 +535,8 @@ class BarMapScene(Scene):
             return
 
         if interactable.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked:
-            self._set_feedback(
-                f'Sr. Ovudo Dumpty bloqueado! Colete {REQUIRED_BOSS_COINS} moedas '
-                f'({self.game_state.coins}/{REQUIRED_BOSS_COINS}).',
-                is_error=True,
+            self.manager.change_scene(
+                SceneState.CUTSCENE, context={'dialogue_id': 'boss_bloqueado'}
             )
             return
 
@@ -546,9 +553,24 @@ class BarMapScene(Scene):
                 self.game_state.current_table = table_number
                 context['table_number'] = table_number
         elif interactable.target_state is SceneState.CUTSCENE:
-            context['dialogue_id'] = 'introducao'
+            context['dialogue_id'] = 'npc_bebado'
 
-        self.manager.change_scene(interactable.target_state, context=context)
+        dialogue_id = TABLE_DIALOGUES.get(interactable.event_id)
+        if dialogue_id is None:
+            self.manager.change_scene(interactable.target_state, context=context)
+            return
+
+        # mesas passam antes pelo diálogo de apresentação; o contexto da partida segue
+        # em `next_context`. A cena de truco deve voltar ao mapa com `change_scene`,
+        # pois o `previous_state` dela será `CUTSCENE`.
+        self.manager.change_scene(
+            SceneState.CUTSCENE,
+            context={
+                'dialogue_id': dialogue_id,
+                'next_state': interactable.target_state,
+                'next_context': context,
+            },
+        )
 
     def _format_collectibles_hud(self) -> str:
         parts: list[str] = []

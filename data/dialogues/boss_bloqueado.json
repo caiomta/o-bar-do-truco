@@ -1,0 +1,24 @@
+{
+  "id_cena": "boss_bloqueado",
+  "proxima_cena": "bar_map",
+  "falas": [
+    {
+      "personagem": "Sr. Ovudo Dumpty",
+      "retrato": "ovudo",
+      "expressao": "serio",
+      "texto": "Opa, opa! A mesa VIP não é pra qualquer um, Gartô."
+    },
+    {
+      "personagem": "Sr. Ovudo Dumpty",
+      "retrato": "ovudo",
+      "expressao": "sorrindo",
+      "texto": "Traga as três moedas das mesas do salão. Aí, sim, a gente conversa sobre aqueles cinco mil."
+    },
+    {
+      "personagem": "Gartô",
+      "retrato": "garto",
+      "expressao": "determinado",
+      "texto": "Três moedas. Pode guardar a cadeira."
+    }
+  ]
+}

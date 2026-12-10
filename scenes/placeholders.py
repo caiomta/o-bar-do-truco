@@ -65,7 +65,11 @@ class PlaceholderScene(Scene):
             if event.type != pygame.KEYDOWN:
                 continue
             if event.key == pygame.K_ESCAPE and self.manager.previous_state is not None:
-                self.manager.go_back()
+                # a cutscene não pode ser reaberta sem `dialogue_id`: volta direto ao mapa
+                if self.manager.previous_state is SceneState.CUTSCENE:
+                    self.manager.change_scene(SceneState.BAR_MAP)
+                else:
+                    self.manager.go_back()
             elif event.key == pygame.K_RETURN and self._next_state is not None:
                 self.manager.change_scene(self._next_state)
 
