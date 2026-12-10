@@ -28,13 +28,13 @@ from __future__ import annotations
 import colorsys
 import zlib
 from dataclasses import dataclass
-from pathlib import Path
 
 import pygame
 
 from core.settings import SCREEN_HEIGHT, SCREEN_WIDTH
 from data.dialogues.dialogue_loader import DialogueLine, DialogueScript, load_dialogue
 from scenes.manager import Scene, SceneContext, SceneManager, SceneState
+from ui.assets_loader import PORTRAITS, AssetLoader
 from ui.theme import (
     COLOR_DIALOGUE_BG,
     COLOR_DIALOGUE_BORDER,
@@ -47,13 +47,13 @@ from ui.theme import (
     ColorRGB,
 )
 
-# TODO(#45): trocar pelo utilitário de assets (`ui/assets_loader.py`) quando existir.
-PORTRAITS_DIR: Path = Path(__file__).resolve().parent.parent / 'assets' / 'portraits'
-
 BOX_MARGIN = 40
 BOX_HEIGHT = 220
 BOX_PADDING = 20
 PORTRAIT_SIZE = 180
+PORTRAIT_RADIUS = 8
+TEXT_BOTTOM_GAP = 8
+ELLIPSIS = '…'
 BUTTON_SIZE = (140, 40)
 SKIP_BUTTON_SIZE = (150, 44)
 
@@ -165,10 +165,44 @@ def speaker_initials(speaker: str) -> str:
     return ''.join(word[0] for word in words[:2]).upper()
 
 
+def fit_lines(
+    lines: list[str], max_lines: int, font: pygame.font.Font, max_width: int
+) -> list[str]:
+    """Limita o texto a `max_lines` linhas, terminando com reticências se cortar.
+
+    Args:
+        lines: Linhas já quebradas por `wrap_text`.
+        max_lines: Quantas linhas cabem acima da dica e do botão *Avançar*.
+        font: Fonte usada para medir a largura da última linha.
+        max_width: Largura máxima de cada linha, em pixels.
+
+    Returns:
+        As linhas que cabem; a última recebe `…` quando há texto cortado.
+    """
+    if max_lines <= 0:
+        return []
+    if len(lines) <= max_lines:
+        return lines
+    visible = lines[:max_lines]
+    last = visible[-1].rstrip()
+    while last and font.size(f'{last}{ELLIPSIS}')[0] > max_width:
+        last = last[:-1].rstrip()
+    visible[-1] = f'{last}{ELLIPSIS}'
+    return visible
+
+
+def _round_corners(image: pygame.Surface, radius: int) -> pygame.Surface:
+    """Recorta os cantos de `image` para acompanhar a moldura arredondada."""
+    result = pygame.Surface(image.get_size(), pygame.SRCALPHA)
+    result.blit(image, (0, 0))
+    mask = pygame.Surface(image.get_size(), pygame.SRCALPHA)
+    pygame.draw.rect(mask, (255, 255, 255, 255), mask.get_rect(), border_radius=radius)
+    result.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+    return result
+
+
 class DialogueScene(Scene):
     """Exibe as falas de um roteiro JSON em sequência e segue para a próxima cena."""
-
-    portraits_dir: Path = PORTRAITS_DIR
 
     def __init__(self, manager: SceneManager) -> None:
         """Inicializa a cena sem roteiro carregado.
@@ -185,6 +219,7 @@ class DialogueScene(Scene):
         self._script_state: SceneState | None = None
         self._next_context: SceneContext = {}
         self._portraits: dict[tuple[str, str | None, str | None], pygame.Surface] = {}
+        self.assets = AssetLoader()
         self._font_speaker = pygame.font.Font(None, 40)
         self._font_text = pygame.font.Font(None, 32)
         self._font_hint = pygame.font.Font(None, 24)
@@ -288,16 +323,21 @@ class DialogueScene(Scene):
         pygame.draw.rect(surface, COLOR_DIALOGUE_BORDER, layout.box, 2, border_radius=12)
 
         surface.blit(self._portrait_for(line), layout.portrait)
-        pygame.draw.rect(surface, COLOR_DIALOGUE_BORDER, layout.portrait, 2, border_radius=8)
+        pygame.draw.rect(
+            surface, COLOR_DIALOGUE_BORDER, layout.portrait, 2, border_radius=PORTRAIT_RADIUS
+        )
 
         text = layout.text_area
         speaker = self._font_speaker.render(line.speaker, True, COLOR_DIALOGUE_SPEAKER)
         surface.blit(speaker, text.topleft)
 
         y = text.y + 44
-        for text_line in wrap_text(line.text, self._font_text, text.width):
+        line_height = self._font_text.get_linesize()
+        max_lines = max(1, (layout.advance_button.top - TEXT_BOTTOM_GAP - y) // line_height)
+        wrapped = wrap_text(line.text, self._font_text, text.width)
+        for text_line in fit_lines(wrapped, max_lines, self._font_text, text.width):
             surface.blit(self._font_text.render(text_line, True, COLOR_TEXT), (text.x, y))
-            y += self._font_text.get_linesize()
+            y += line_height
 
         hint = self._font_hint.render(HINT_TEXT, True, COLOR_DIALOGUE_HINT)
         surface.blit(hint, hint.get_rect(midleft=(text.x, layout.advance_button.centery)))
@@ -327,38 +367,28 @@ class DialogueScene(Scene):
         surface.blit(text, text.get_rect(center=rect.center))
 
     def _portrait_for(self, line: DialogueLine) -> pygame.Surface:
-        """Retorna o retrato da fala, carregando do disco ou gerando um placeholder.
+        """Retorna o retrato da fala com cantos arredondados, ou um placeholder.
 
-        Procura, em ordem, `<retrato>_<expressao>.png` e `<retrato>.png` em
-        `assets/portraits/`. Se nenhum existir, desenha um avatar colorido com as
-        iniciais do personagem e o nome da expressão.
+        O retrato vem do `AssetLoader` (`<retrato>_<expressao>` e depois `<retrato>`).
+        Sem retrato, desenha um avatar colorido com as iniciais e o nome da expressão.
         """
         key = (line.speaker, line.portrait, line.expression)
         if key not in self._portraits:
             image = self._load_portrait(line)
-            self._portraits[key] = image if image is not None else self._placeholder(line)
+            portrait = image if image is not None else self._placeholder(line)
+            self._portraits[key] = _round_corners(portrait, PORTRAIT_RADIUS)
         return self._portraits[key]
 
     def _load_portrait(self, line: DialogueLine) -> pygame.Surface | None:
-        """Carrega o arquivo de retrato da fala, ou `None` se não houver."""
+        """Carrega o retrato da fala pelo `AssetLoader`, ou `None` se não houver."""
         if line.portrait is None:
             return None
-        names = [f'{line.portrait}.png']
-        if line.expression is not None:
-            names.insert(0, f'{line.portrait}_{line.expression}.png')
-        size = self.layout.portrait.size
-        for name in names:
-            path = self.portraits_dir / name
-            if not path.is_file():
-                continue
-            try:
-                image = pygame.image.load(path)
-            except pygame.error:
-                continue
-            if pygame.display.get_surface() is not None:
-                image = image.convert_alpha()
-            return pygame.transform.smoothscale(image, size)
-        return None
+        has_expression = line.expression is not None and self.assets.has_image(
+            PORTRAITS, f'{line.portrait}_{line.expression}'
+        )
+        if not has_expression and not self.assets.has_image(PORTRAITS, line.portrait):
+            return None
+        return self.assets.portrait(line.portrait, line.expression, size=self.layout.portrait.size)
 
     def _placeholder(self, line: DialogueLine) -> pygame.Surface:
         """Gera um avatar com a cor do personagem, as iniciais e a expressão."""
