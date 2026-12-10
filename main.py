@@ -8,8 +8,11 @@ from core.game_state import GameState
 from core.settings import FPS, SCREEN_HEIGHT, SCREEN_WIDTH, TITLE
 from scenes.bar_map import BarMapScene
 from scenes.dialogue import DialogueScene
+from scenes.end_screen import EndScreenScene
+from scenes.main_menu import MainMenuScene
 from scenes.manager import SceneManager, SceneState
 from scenes.placeholders import PlaceholderScene
+from scenes.truco_match import TrucoScene
 
 
 def _build_scene_manager(game_state: GameState) -> SceneManager:
@@ -22,32 +25,16 @@ def _build_scene_manager(game_state: GameState) -> SceneManager:
         Instância configurada de `SceneManager` com todas as cenas registradas.
     """
     manager = SceneManager(game_state=game_state)
-    manager.register(
-        SceneState.MAIN_MENU,
-        lambda m: PlaceholderScene(
-            m,
-            title='O Bar do Truco - Menu Inicial',
-            next_state=SceneState.BAR_MAP,
-        ),
-    )
+    manager.register(SceneState.MAIN_MENU, MainMenuScene)
     manager.register(SceneState.BAR_MAP, BarMapScene)
     manager.register(SceneState.CUTSCENE, DialogueScene)
-    manager.register(
-        SceneState.TRUCO,
-        lambda m: PlaceholderScene(m, title='Mesa de Truco 2v2 (Placeholder)'),
-    )
+    manager.register(SceneState.TRUCO, TrucoScene)
     manager.register(
         SceneState.INVENTORY,
         lambda m: PlaceholderScene(m, title='Inventário (Placeholder)'),
     )
-    manager.register(
-        SceneState.VICTORY,
-        lambda m: PlaceholderScene(m, title='Vitória! Dívida Perdoada'),
-    )
-    manager.register(
-        SceneState.DEFEAT,
-        lambda m: PlaceholderScene(m, title='Derrota - Tente Novamente'),
-    )
+    manager.register(SceneState.VICTORY, EndScreenScene)
+    manager.register(SceneState.DEFEAT, EndScreenScene)
     return manager
 
 

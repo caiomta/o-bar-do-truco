@@ -1,6 +1,7 @@
 """Paleta de cores e constantes visuais de O Bar do Truco."""
 
 type ColorRGB = tuple[int, int, int]
+type ColorRGBA = tuple[int, int, int, int]
 
 # Cores do mapa do bar (protótipo)
 COLOR_FLOOR: ColorRGB = (45, 32, 25)
@@ -36,3 +37,14 @@ COLOR_DIALOGUE_SPEAKER: ColorRGB = (230, 180, 90)
 COLOR_DIALOGUE_HINT: ColorRGB = (170, 170, 170)
 COLOR_DIALOGUE_BUTTON: ColorRGB = (60, 48, 40)
 COLOR_DIALOGUE_BUTTON_HOVER: ColorRGB = (95, 75, 55)
+
+# Cores da mesa de truco 2v2 (scenes/truco_match.py)
+COLOR_TRUCO_BG: ColorRGB = (32, 26, 22)
+COLOR_TRUCO_WOOD: ColorRGB = (104, 64, 36)
+COLOR_TRUCO_FELT: ColorRGB = (28, 96, 62)
+COLOR_TRUCO_FELT_LINE: ColorRGB = (60, 130, 90)
+COLOR_TRUCO_TEAM_A: ColorRGB = (110, 180, 255)
+COLOR_TRUCO_TEAM_B: ColorRGB = (255, 130, 110)
+COLOR_TRUCO_DRAW: ColorRGB = (200, 200, 200)
+COLOR_TRUCO_EMPTY_SLOT: ColorRGB = (70, 60, 55)
+COLOR_TRUCO_BANNER_BG: ColorRGBA = (20, 16, 14, 225)
