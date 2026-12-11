@@ -497,14 +497,36 @@ class TrucoScene(Scene):
         """Abre o overlay modal de inventário preservando a partida atual em memória."""
         self.inventory_overlay.open()
 
+    def _defeat_dialogue_id(self) -> str:
+        """Retorna o identificador do roteiro de derrota correspondente à mesa atual."""
+        if self._table_id == BOSS_TABLE_ID:
+            return 'desafio_final_derrota'
+        return f'{self._table_id}_derrota'
+
     def _return_to_bar(self) -> None:
-        """Retorna ao mapa do bar informando a mesa e o resultado da partida."""
+        """Encaminha o fim da partida: vitória volta ao bar; derrota vai para cutscene/DEFEAT."""
         state = self.engine.get_state()
+        won = state.winner_team is TeamId.TEAM_A
+        if won:
+            self.manager.change_scene(
+                SceneState.BAR_MAP,
+                {
+                    'table_id': self._table_id,
+                    'won': True,
+                },
+            )
+            return
+
+        self.game_state.record_defeat()
         self.manager.change_scene(
-            SceneState.BAR_MAP,
+            SceneState.CUTSCENE,
             {
-                'table_id': self._table_id,
-                'won': state.winner_team is TeamId.TEAM_A,
+                'dialogue_id': self._defeat_dialogue_id(),
+                'next_state': SceneState.DEFEAT,
+                'next_context': {
+                    'table_id': self._table_id,
+                    'won': False,
+                },
             },
         )
 

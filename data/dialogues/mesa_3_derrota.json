@@ -1,6 +1,6 @@
 {
   "id_cena": "mesa_3_derrota",
-  "proxima_cena": "bar_map",
+  "proxima_cena": "defeat",
   "falas": [
     {
       "personagem": "Seu Madrugada",
@@ -16,7 +16,7 @@
       "personagem": "Gartô",
       "retrato": "garto",
       "expressao": "preocupado",
-      "texto": "Quase nunca é frequente demais, Tsuneide."
+      "texto": "Perdi feio, Tsuneide… o bar cobra o preço."
     }
   ]
 }

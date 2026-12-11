@@ -1,6 +1,6 @@
 {
   "id_cena": "mesa_1_derrota",
-  "proxima_cena": "bar_map",
+  "proxima_cena": "defeat",
   "falas": [
     {
       "personagem": "Zé Vinicius",
@@ -21,7 +21,7 @@
       "personagem": "Gartô",
       "retrato": "garto",
       "expressao": "preocupado",
-      "texto": "Sem moeda dessa vez… mas eu volto."
+      "texto": "Sem moeda dessa vez… e a dívida só aperta."
     }
   ]
 }

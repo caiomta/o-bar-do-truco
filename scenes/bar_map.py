@@ -437,6 +437,38 @@ class BarMapScene(Scene):
             else:
                 obj.set_color(obj.base_color)
 
+    def _play_victory_sfx(self) -> None:
+        """Toca efeito sonoro de recompensa/moeda sem quebrar caso não haja áudio."""
+        audio = getattr(self.manager, 'audio', None)
+        if audio is None or not hasattr(audio, 'play_sfx'):
+            return
+        for sfx_name in ('coin', 'collect'):
+            try:
+                audio.play_sfx(sfx_name)
+                return
+            except Exception:
+                continue
+
+    def reset(self) -> None:
+        """Restaura spawn inicial do jogador, interações pendentes e feedback visual."""
+        self.pending_interactable = None
+        self.feedback_message = ''
+        self.feedback_color = COLOR_ERROR
+        self.feedback_timer = 0.0
+        self.inventory_overlay.close()
+
+        for row_idx, row in enumerate(BAR_LAYOUT):
+            for col_idx, cell in enumerate(row):
+                if cell == 'P' and self.player is not None:
+                    x = col_idx * TILE_SIZE
+                    y = row_idx * TILE_SIZE
+                    self.player.rect.center = (x + TILE_SIZE // 2, y + TILE_SIZE // 2)
+                    self.player.pos = pygame.math.Vector2(self.player.rect.topleft)
+                    self.player.clear_move_target()
+                    break
+
+        self._sync_interactable_visuals()
+
     def on_enter(self, context: SceneContext | None = None) -> None:
         """Registra o contexto recebido e sincroniza vitórias retornadas de mesas.
 
@@ -459,9 +491,11 @@ class BarMapScene(Scene):
                     f'{self.game_state.coins}/{REQUIRED_BOSS_COINS}{reward_suffix}',
                     is_error=False,
                 )
+                self._play_victory_sfx()
             elif raw_table_id == 'boss_ovudo' and not self.game_state.boss_defeated:
                 self.game_state.record_boss_victory()
                 self._set_feedback('Sr. Ovudo Dumpty derrotado!', is_error=False)
+                self._play_victory_sfx()
 
         self._sync_interactable_visuals()
 

@@ -57,8 +57,11 @@ class OptionsScene(Scene):
         """
 
     def start_campaign(self) -> None:
-        """Zera o progresso e inicia a campanha pela cutscene de introdução."""
+        """Zera o progresso, reseta o mapa e inicia a campanha pela introdução."""
         self.game_state.reset()
+        bar_scene = self.manager._instances.get(SceneState.BAR_MAP)
+        if bar_scene is not None and hasattr(bar_scene, 'reset'):
+            bar_scene.reset()
         self.manager.change_scene(SceneState.CUTSCENE, {'dialogue_id': 'introducao'})
 
     def _button_rect(self, index: int) -> pygame.Rect:
