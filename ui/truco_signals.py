@@ -4,9 +4,22 @@ from dataclasses import dataclass
 
 import pygame
 
+from core.settings import SCREEN_WIDTH
 from core.truco.bots import BotActionType, BotDecision, BotRole, BotState, PartnerSignal
 from core.truco.engine import TrucoEngine
 from core.truco.states import MatchPhase, MatchState, SeatPosition
+from ui.theme import (
+    COLOR_HUD_BG,
+    COLOR_HUD_BORDER,
+    COLOR_HUD_BUTTON,
+    COLOR_HUD_BUTTON_HOVER,
+    COLOR_TEXT,
+    COLOR_TEXT_HIGHLIGHT,
+    COLOR_TEXT_HINT,
+    COLOR_TEXT_MUTED,
+    COLOR_TRUCO_EMPTY_SLOT,
+    ColorRGB,
+)
 
 SIGNALS = {
     PartnerSignal.WIN_FIRST: 'Faz a primeira!',
@@ -21,17 +34,29 @@ ACTIVE = {
     MatchPhase.AWAITING_HAND_OF_ELEVEN,
 }
 DURATION = 2.5
-INK = (24, 34, 32)
-CREAM = (255, 243, 207)
-GOLD = (255, 199, 92)
-MINT = (151, 230, 190)
 
-# Centro da linha de confirmação ou da etiqueta, logo abaixo do nome.
+# balão de fala (sem equivalente no tema)
+BUBBLE_BG: ColorRGB = (255, 243, 207)
+BUBBLE_TEXT: ColorRGB = (24, 34, 32)
+BUBBLE_TELL: ColorRGB = (124, 63, 31)
+BUBBLE_MAX_TEXT = 212
+SCREEN_MARGIN = 6
+
+# painel 2x2 no canto inferior esquerdo, livre entre a mão do rival da esquerda
+# (até y=465) e o retrato do Gartô (a partir de x=420)
+PANEL_ORIGIN = (16, 548)
+PANEL_SIZE = (384, 120)
+BUTTON_SIZE = (177, 34)
+
+# Centro da etiqueta de cada assento. O parceiro fica à direita das cartas dele
+# (HAND_CENTERS[TOP] = (640, 140)) e os rivais, logo acima do retrato.
 DEFAULT_ANCHORS = {
-    SeatPosition.TOP: (640, 72),
-    SeatPosition.LEFT: (166, 306),
-    SeatPosition.RIGHT: (1114, 306),
+    SeatPosition.TOP: (880, 112),
+    SeatPosition.LEFT: (120, 236),
+    SeatPosition.RIGHT: (1160, 236),
 }
+# Nos assentos laterais o balão sobe, para não cobrir retrato e cartas.
+BUBBLE_ABOVE = {SeatPosition.LEFT, SeatPosition.RIGHT}
 
 
 @dataclass
@@ -63,7 +88,6 @@ class Bubble:
 
 
 def _profile(bot: BotState) -> str:
-    # Os campos da IA da issue 13 são opcionais nas versões anteriores do motor.
     style = getattr(bot, 'archetype', None)
     key = getattr(style, 'name', str(style)).upper()
     label = {
@@ -90,41 +114,60 @@ def _fit(font: pygame.font.Font, text: str, width: int) -> str:
     text = ' '.join(text.split())
     if font.size(text)[0] <= width:
         return text
-    text = text[:width]
     while text and font.size(text + '...')[0] > width:
         text = text[:-1]
     return text.rstrip() + '...'
 
 
+def _clamp_x(rect: pygame.Rect) -> pygame.Rect:
+    """Mantém o retângulo dentro da largura da tela."""
+    rect.left = max(SCREEN_MARGIN, min(rect.left, SCREEN_WIDTH - SCREEN_MARGIN - rect.width))
+    return rect
+
+
 class TrucoSignals:
-    """Painel reutilizável. As posições podem acompanhar o layout da cena."""
+    """Painel de sinais ao parceiro, etiquetas e balões dos bots na `TrucoScene`."""
 
     def __init__(
         self,
-        origin: tuple[int, int] = (26, 482),
+        origin: tuple[int, int] = PANEL_ORIGIN,
         anchors: dict[SeatPosition, tuple[int, int]] | None = None,
     ) -> None:
         """Cria o painel no canto inferior esquerdo por padrão."""
         self.anchors = DEFAULT_ANCHORS if anchors is None else anchors
-        self.panel = pygame.Rect(*origin, 278, 212)
+        self.panel = pygame.Rect(origin, PANEL_SIZE)
+        width, height = BUTTON_SIZE
         self.buttons = {
-            signal: pygame.Rect(origin[0] + 10, origin[1] + 40 + 41 * i, 258, 36)
+            signal: pygame.Rect(
+                origin[0] + 10 + (i % 2) * (width + 10),
+                origin[1] + 32 + (i // 2) * (height + 8),
+                width,
+                height,
+            )
             for i, signal in enumerate(SIGNALS)
         }
-        self.font = pygame.font.Font(None, 26)
-        self.small = pygame.font.Font(None, 22)
-        self.hover = None
+        self.font = pygame.font.SysFont('arial', 17, bold=True)
+        self.small = pygame.font.SysFont('arial', 15, bold=True)
+        self.hover: PartnerSignal | None = None
         self.bubbles: dict[SeatPosition, Bubble] = {}
         self._seen: dict[str, tuple[str, str]] = {}
         self._hand: int | None = None
+
+    def reset(self) -> None:
+        """Esquece balões e falas vistas ao trocar de partida."""
+        self.hover = None
+        self.bubbles.clear()
+        self._seen.clear()
+        self._hand = None
 
     def _at(self, pos: tuple[int, int]) -> PartnerSignal | None:
         return next((s for s, rect in self.buttons.items() if rect.collidepoint(pos)), None)
 
     def handle_event(self, event: pygame.event.Event, engine: TrucoEngine) -> bool:
-        """Consome somente entradas de sinal válidas e deixa os demais controles livres."""
+        """Envia o sinal escolhido (F1-F4 ou clique) e diz se o evento foi consumido."""
         if event.type == pygame.MOUSEMOTION:
             self.hover = self._at(event.pos)
+            return False
         if event.type == pygame.KEYDOWN and event.key in KEYS:
             signal = tuple(SIGNALS)[KEYS.index(event.key)]
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
@@ -143,7 +186,6 @@ class TrucoSignals:
         if self._hand != state.round_state.hand_number:
             self.bubbles.clear()
             self._hand = state.round_state.hand_number
-            # O motor pode manter last_speech entre mãos. Não repetir a fala antiga.
         for seat, bubble in list(self.bubbles.items()):
             bubble.tick(dt)
             if not bubble.speech and not bubble.tell:
@@ -170,6 +212,8 @@ class TrucoSignals:
         previous = self._seen.get(player_id, ('', ''))
         self.update(0, state)
         speech, tell = self._seen[player_id]
+        # um tique que continua no estado do bot não é novidade: não reexibir
+        new_tell = tell if tell != previous[1] else ''
         value = state.round_state.bet.pending_value
         calls = {
             BotActionType.REQUEST_TRUCO: f'Vale {value}!' if value and value > 3 else 'Truco!',
@@ -182,26 +226,34 @@ class TrucoSignals:
             or (speech if speech != previous[0] else '')
             or calls.get(decision.action, '')
         )
-        if line or tell:
-            self.bubbles.setdefault(player.seat, Bubble()).show(line, tell)
+        if line or new_tell:
+            self.bubbles.setdefault(player.seat, Bubble()).show(line, new_tell)
 
     def draw(self, surface: pygame.Surface, state: MatchState) -> None:
-        """Desenha botões, confirmação no topo, etiquetas e balões fora do centro."""
+        """Desenha botões, confirmação do parceiro, etiquetas e balões dos bots."""
         enabled = state.phase in ACTIVE and state.human_player is not None
         active = state.round_state.last_signal if enabled else None
-        pygame.draw.rect(surface, INK, self.panel, border_radius=12)
-        title = self.small.render('SINAIS DE TRUCO', True, GOLD)
-        surface.blit(title, (self.panel.x + 17, self.panel.y + 13))
+        pygame.draw.rect(surface, COLOR_HUD_BG, self.panel, border_radius=10)
+        pygame.draw.rect(surface, COLOR_HUD_BORDER, self.panel, 1, border_radius=10)
+        title = self.small.render('SINAIS AO PARCEIRO', True, COLOR_TEXT_HIGHLIGHT)
+        surface.blit(title, (self.panel.x + 12, self.panel.y + 8))
         for i, (signal, rect) in enumerate(self.buttons.items(), 1):
             selected = signal == active
-            hover = enabled and signal == self.hover
-            bg = (53, 85, 74) if hover else (42, 59, 54)
-            fg = CREAM if enabled else (154, 164, 158)
-            pygame.draw.rect(surface, MINT if selected else bg, rect, border_radius=6)
-            key = self.small.render(f'F{i}', True, INK if selected else GOLD if enabled else fg)
-            label = self.font.render(SIGNALS[signal], True, INK if selected else fg)
-            surface.blit(key, key.get_rect(center=(rect.x + 24, rect.centery)))
-            surface.blit(label, label.get_rect(midleft=(rect.x + 49, rect.centery)))
+            if selected:
+                bg = COLOR_TEXT_HINT
+            elif enabled and signal == self.hover:
+                bg = COLOR_HUD_BUTTON_HOVER
+            elif enabled:
+                bg = COLOR_HUD_BUTTON
+            else:
+                bg = COLOR_TRUCO_EMPTY_SLOT
+            fg = BUBBLE_TEXT if selected else COLOR_TEXT if enabled else COLOR_TEXT_MUTED
+            key_color = BUBBLE_TEXT if selected else COLOR_TEXT_HIGHLIGHT if enabled else fg
+            pygame.draw.rect(surface, bg, rect, border_radius=6)
+            key = self.small.render(f'F{i}', True, key_color)
+            label = self.small.render(_fit(self.small, SIGNALS[signal], rect.width - 40), True, fg)
+            surface.blit(key, key.get_rect(center=(rect.x + 17, rect.centery)))
+            surface.blit(label, label.get_rect(midleft=(rect.x + 34, rect.centery)))
 
         for player in state.players:
             if player.bot_state is None or player.seat not in self.anchors:
@@ -212,25 +264,42 @@ class TrucoSignals:
             else:
                 tag = _profile(player.bot_state)
             if tag:
-                text = self.small.render(
-                    tag, True, MINT if player.seat == SeatPosition.TOP else GOLD
-                )
+                color = COLOR_TEXT_HINT if player.seat == SeatPosition.TOP else COLOR_TEXT_HIGHLIGHT
+                text = self.small.render(tag, True, color)
                 box = text.get_rect(center=(x, y))
-                pygame.draw.rect(surface, INK, box.inflate(24, 10), border_radius=12)
+                frame = _clamp_x(box.inflate(20, 8))
+                box.center = frame.center
+                pygame.draw.rect(surface, COLOR_HUD_BG, frame, border_radius=10)
                 surface.blit(text, box)
             if bubble := self.bubbles.get(player.seat):
-                self._draw_bubble(surface, x, y + 27, bubble)
+                above = player.seat in BUBBLE_ABOVE
+                self._draw_bubble(surface, x, y - 18 if above else y + 18, bubble, above=above)
 
-    def _draw_bubble(self, surface: pygame.Surface, x: int, y: int, bubble: Bubble) -> None:
+    def _draw_bubble(
+        self, surface: pygame.Surface, x: int, y: int, bubble: Bubble, *, above: bool
+    ) -> None:
+        """Balão com ponta em `(x, y)`, acima ou abaixo dela, sempre dentro da tela."""
         lines = []
         if bubble.speech:
-            lines.append(self.font.render(_fit(self.font, bubble.speech, 266), True, INK))
+            text = _fit(self.font, bubble.speech, BUBBLE_MAX_TEXT)
+            lines.append(self.font.render(text, True, BUBBLE_TEXT))
         if bubble.tell:
-            gesture = _fit(self.small, f'* {bubble.tell} *', 266)
-            lines.append(self.small.render(gesture, True, (124, 63, 31)))
-        box = pygame.Rect(0, y, max(line.get_width() for line in lines) + 28, 17 + 24 * len(lines))
+            gesture = _fit(self.small, f'* {bubble.tell} *', BUBBLE_MAX_TEXT)
+            lines.append(self.small.render(gesture, True, BUBBLE_TELL))
+        if not lines:
+            return
+        width = max(line.get_width() for line in lines) + 28
+        height = 14 + 22 * len(lines)
+        box = pygame.Rect(0, 0, width, height)
         box.centerx = x
-        pygame.draw.polygon(surface, CREAM, [(x - 9, y), (x, y - 9), (x + 9, y)])
-        pygame.draw.rect(surface, CREAM, box, border_radius=10)
+        if above:
+            box.bottom = y - 8
+            tip = [(x - 8, box.bottom), (x, y), (x + 8, box.bottom)]
+        else:
+            box.top = y + 8
+            tip = [(x - 8, box.top), (x, y), (x + 8, box.top)]
+        _clamp_x(box)
+        pygame.draw.polygon(surface, BUBBLE_BG, tip)
+        pygame.draw.rect(surface, BUBBLE_BG, box, border_radius=10)
         for i, line in enumerate(lines):
-            surface.blit(line, line.get_rect(center=(x, y + 20 + i * 24)))
+            surface.blit(line, line.get_rect(center=(box.centerx, box.top + 18 + i * 22)))

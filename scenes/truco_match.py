@@ -22,6 +22,8 @@ import pygame
 
 from core.inventory import EffectResult
 from core.settings import SCREEN_WIDTH
+from core.truco.bot_policy import TrucoBotPolicy
+from core.truco.bots import BotDecision, BotPolicy, BotState
 from core.truco.cards import Card
 from core.truco.engine import TrucoEngine
 from core.truco.paulista_engine import PaulistaTrucoEngine
@@ -63,6 +65,7 @@ from ui.theme import (
     COLOR_TRUCO_WOOD,
     ColorRGB,
 )
+from ui.truco_signals import TrucoSignals
 
 DEFAULT_TABLE_ID = 'mesa_1'
 BOSS_TABLE_ID = 'boss_ovudo'
@@ -228,6 +231,27 @@ def _resolve_table_id(raw_table_id: object, fallback: str = DEFAULT_TABLE_ID) ->
     return fallback
 
 
+class _RecordingPolicy:
+    """Repassa as decisões à política padrão e guarda quem decidiu o quê.
+
+    `step_bot_turn` devolve só o estado; a cena precisa da `BotDecision` para os
+    balões de aposta ("Truco!", "Corro!") que não vêm como fala do bot.
+    """
+
+    def __init__(self, inner: BotPolicy) -> None:
+        self._inner = inner
+        self._decisions: list[tuple[str, BotDecision]] = []
+
+    def decide(self, match_state: MatchState, bot_state: BotState) -> BotDecision:
+        decision = self._inner.decide(match_state, bot_state)
+        self._decisions.append((bot_state.player_id, decision))
+        return decision
+
+    def pop_decisions(self) -> list[tuple[str, BotDecision]]:
+        decisions, self._decisions = self._decisions, []
+        return decisions
+
+
 class TrucoScene(Scene):
     """Mesa 2v2: Gartô embaixo, parceiro em cima e rivais nas laterais."""
 
@@ -242,6 +266,8 @@ class TrucoScene(Scene):
             pygame.font.init()
         self.assets = AssetLoader()
         self.inventory_overlay = InventoryOverlay(self.game_state, assets=self.assets)
+        self.signals = TrucoSignals()
+        self._bot_policy = _RecordingPolicy(TrucoBotPolicy())
         self.engine: TrucoEngine = PaulistaTrucoEngine(
             players=build_table_players(DEFAULT_TABLE_ID)
         )
@@ -331,6 +357,8 @@ class TrucoScene(Scene):
         """Limpa caches visuais e temporizadores ao iniciar ou trocar de motor."""
         # as mesas repetem ids (rival_1, rival_2): retratos da mesa anterior não valem aqui
         self._portraits.clear()
+        self.signals.reset()
+        self._bot_policy.pop_decisions()
         self.last_effect_result = None
         self._effect_banner = None
         self._effect_banner_timer = 0.0
@@ -572,6 +600,10 @@ class TrucoScene(Scene):
                     self._sync_trick_result()
                 continue
 
+            if self.signals.handle_event(event, self.engine):
+                self._play_sfx('signal')
+                continue
+
             if event.type == pygame.MOUSEMOTION:
                 self._mouse_pos = event.pos
                 state = self.engine.get_state()
@@ -622,9 +654,13 @@ class TrucoScene(Scene):
         self._effect_banner = self._format_effect_banner(result)
         self._effect_banner_timer = EFFECT_BANNER_SECONDS
         self.inventory_overlay.close()
+        self._play_sfx('collect')
+
+    def _play_sfx(self, name: str) -> None:
+        """Toca um efeito sonoro se o gerenciador tiver áudio configurado."""
         audio = getattr(self.manager, 'audio', None)
         if audio is not None and hasattr(audio, 'play_sfx'):
-            audio.play_sfx('collect')
+            audio.play_sfx(name)
 
     def _handle_card_input(
         self,
@@ -663,6 +699,7 @@ class TrucoScene(Scene):
         if self.inventory_overlay.is_open:
             return
 
+        self.signals.update(dt, self.engine.get_state())
         if self._effect_banner is not None:
             self._effect_banner_timer -= dt
             if self._effect_banner_timer <= 0:
@@ -704,7 +741,9 @@ class TrucoScene(Scene):
         if state.phase in (MatchPhase.WAITING_START, MatchPhase.HAND_FINISHED):
             self._start_next_hand()
         else:
-            self.engine.step_bot_turn()
+            state = self.engine.step_bot_turn(self._bot_policy)
+            for player_id, decision in self._bot_policy.pop_decisions():
+                self.signals.on_bot_action(state, player_id, decision)
             self._sync_trick_result()
 
     # --- desenho -------------------------------------------------------------------
@@ -729,6 +768,7 @@ class TrucoScene(Scene):
         self._draw_table_cards(surface, state)
         self._draw_status(surface, state)
         self._draw_controls(surface, state)
+        self.signals.draw(surface, state)
         if self.trick_result is not None:
             self._draw_banner(surface, self.trick_result.message)
         elif self._effect_banner is not None:
