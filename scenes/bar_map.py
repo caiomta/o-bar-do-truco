@@ -20,6 +20,7 @@ from ui.theme import (
     COLOR_HUD_BUTTON,
     COLOR_HUD_BUTTON_HOVER,
     COLOR_NPC,
+    COLOR_OUTSIDE_MAP,
     COLOR_PLAYER,
     COLOR_SHADOW,
     COLOR_SUCCESS,
@@ -61,8 +62,6 @@ HUD_MARGIN_X = 20
 HUD_COIN_SIZE = 28
 HUD_COIN_GAP = 4
 HUD_PENDING_COIN_ALPHA = 90
-
-_COLOR_OUTSIDE_MAP = (20, 16, 14)
 
 # sprite de cada célula do layout (`ui/pixel_art.py` ou `assets/sprites/*.png`)
 _CELL_SPRITES: dict[str, str] = {
@@ -374,7 +373,7 @@ class BarMapScene(Scene):
 
     def _build_floor(self) -> pygame.Surface:
         floor = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
-        floor.fill(_COLOR_OUTSIDE_MAP)
+        floor.fill(COLOR_OUTSIDE_MAP)
         tile = self.assets.sprite('floor', (TILE_SIZE, TILE_SIZE))
         for y in range(0, len(BAR_LAYOUT) * TILE_SIZE, TILE_SIZE):
             for x in range(0, len(BAR_LAYOUT[0]) * TILE_SIZE, TILE_SIZE):
