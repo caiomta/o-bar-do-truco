@@ -98,7 +98,6 @@ class PaulistaTrucoEngine:
             bot_policy: Política opcional de IA utilizada pelos bots da mesa.
         """
         self._deck: Deck = deck if deck is not None else PaulistaDeck()
-        self._deck_pops_from_end: bool = True
         table_players = players if players is not None else _build_default_players()
         _validate_players(table_players)
 
@@ -611,39 +610,21 @@ class PaulistaTrucoEngine:
             )
 
         current_vira = self._state.round_state.vira
-        skipped_cards: list[Card] = []
+        excluded_rank = current_vira and current_vira.rank
 
-        while True:
-            try:
-                candidate_vira, candidate_manilha = self._draw_next_vira_tracking_order()
-            except ValueError:
-                self._return_cards_to_deck_bottom(skipped_cards)
-                return EffectResult(
-                    success=False,
-                    effect_type=EffectType.SWAP_VIRA,
-                    message='Não há cartas de valor diferente no baralho para trocar a vira.',
-                )
-
-            if current_vira is None or candidate_vira.rank != current_vira.rank:
-                new_vira = candidate_vira
-                new_manilha_rank = candidate_manilha
-                break
-
-            skipped_cards.append(candidate_vira)
-
-        self._return_cards_to_deck_bottom(skipped_cards)
-        self._state = replace(
-            self._state,
-            round_state=replace(
-                self._state.round_state,
-                vira=new_vira,
-                manilha_rank=new_manilha_rank,
-            ),
-        )
+        try:
+            new_vira = self._deck.draw_vira_excluding_rank(excluded_rank)
+        except ValueError:
+            return EffectResult(
+                success=False,
+                effect_type=EffectType.SWAP_VIRA,
+                message='Não há cartas de valor diferente no baralho para trocar a vira.',
+            )
+        new_manilha_rank = get_manilha_rank(new_vira)
         return EffectResult(
             success=True,
             effect_type=EffectType.SWAP_VIRA,
-            message='Carta vira trocada com sucesso.',
+            message='Vira trocada com sucesso.',
             data={'vira': new_vira, 'manilha_rank': new_manilha_rank},
         )
 
@@ -915,44 +896,6 @@ class PaulistaTrucoEngine:
             if next_state == previous_state:
                 break
         return self._state
-
-    def _get_deck_storage(self) -> list[Card] | None:
-        """Obtém a lista interna de cartas do baralho quando exposta pela implementação."""
-        for attr_name in ('_cards', 'cards'):
-            storage = getattr(self._deck, attr_name, None)
-            if isinstance(storage, list):
-                return storage
-        return None
-
-    def _draw_next_vira_tracking_order(self) -> tuple[Card, CardRank]:
-        """Compra a próxima vira e identifica se a compra ocorre pelo fim ou início da lista."""
-        storage = self._get_deck_storage()
-        before_first = storage[0] if storage else None
-        before_last = storage[-1] if storage else None
-        before_len = len(storage) if storage is not None else 0
-
-        candidate_vira, candidate_manilha = self.draw_vira()
-
-        if storage is not None and len(storage) == before_len - 1:
-            if before_last == candidate_vira and (not storage or storage[-1] != before_last):
-                self._deck_pops_from_end = True
-            elif before_first == candidate_vira and (not storage or storage[0] != before_first):
-                self._deck_pops_from_end = False
-
-        return (candidate_vira, candidate_manilha)
-
-    def _return_cards_to_deck_bottom(self, cards: list[Card]) -> None:
-        """Devolve cartas descartadas ao fundo do baralho preservando a direção de compra."""
-        if not cards:
-            return
-        storage = self._get_deck_storage()
-        if storage is None:
-            return
-        if self._deck_pops_from_end:
-            for card in cards:
-                storage.insert(0, card)
-        else:
-            storage.extend(cards)
 
     def _team_has_human(self, team: TeamId) -> bool:
         """Verifica se a dupla informada possui um jogador humano."""

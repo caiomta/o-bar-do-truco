@@ -60,9 +60,14 @@ class PaulistaDeck:
             raise ValueError('Cannot draw vira from an empty deck.')
         if excluded_rank is None:
             return self.draw_vira()
-        for _ in range(self.remaining_count):
-            if (candidate := self._cards.pop()).rank is not excluded_rank:
+        skipped: list[Card] = []
+        while self._cards:
+            candidate = self._cards.pop()
+            if candidate.rank != excluded_rank:
+                self._cards[:0] = skipped
                 return candidate
+            skipped.append(candidate)
+        self._cards.extend(reversed(skipped))
         raise ValueError('No cards with a different rank in the deck.')
 
     def deal(

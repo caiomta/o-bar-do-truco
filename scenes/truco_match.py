@@ -608,7 +608,7 @@ class TrucoScene(Scene):
 
     def _format_effect_banner(self, result: EffectResult) -> str:
         """Formata o banner do superpoder incluindo o nome do item e o resultado."""
-        item_name = EFFECT_ITEM_NAMES.get(result.effect_type)
+        item_name = result.effect_type and EFFECT_ITEM_NAMES.get(result.effect_type)
         prefix = f'{item_name}{BANNER_SEPARATOR}' if item_name is not None else ''
         if prefix and not result.message.startswith(prefix):
             return f'{prefix}{result.message}'
