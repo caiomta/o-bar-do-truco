@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from functools import partial
 
 import pygame
+from ui.truco_signals import TrucoSignals
 
 from core.inventory import EffectResult
 from core.settings import SCREEN_WIDTH
@@ -61,7 +62,6 @@ from ui.theme import (
     COLOR_TRUCO_WOOD,
     ColorRGB,)
 
-from ui.truco_signals import TrucoSignals
 
 DEFAULT_TABLE_ID = 'mesa_1'
 BOSS_TABLE_ID = 'boss_ovudo'
