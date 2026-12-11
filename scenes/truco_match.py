@@ -393,9 +393,14 @@ class TrucoScene(Scene):
 
         phase, hand = state.phase, state.round_state
         if phase is MatchPhase.MATCH_FINISHED:
+            label = (
+                '[Enter] Voltar ao bar'
+                if state.winner_team is TeamId.TEAM_A
+                else '[Enter] Continuar'
+            )
             controls.append(
                 Control(
-                    '[Enter] Voltar ao bar',
+                    label,
                     CONFIRM_KEYS,
                     self._return_to_bar,
                     enabled=not self.showing_trick_result,

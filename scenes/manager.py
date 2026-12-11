@@ -132,6 +132,16 @@ class SceneManager:
         self._factories[state] = factory
         self._instances.pop(state, None)
 
+    def reset_scene(self, state: SceneState) -> None:
+        """Reseta a instância em cache do estado informado, caso exista e suporte `reset`.
+
+        Args:
+            state: Estado da cena que deve ser reinicializada.
+        """
+        scene = self._instances.get(state)
+        if scene is not None and hasattr(scene, 'reset') and callable(scene.reset):
+            scene.reset()
+
     def change_scene(self, state: SceneState, context: SceneContext | None = None) -> None:
         """Alterna a cena ativa para o estado informado, repassando contexto.
 
