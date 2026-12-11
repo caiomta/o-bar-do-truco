@@ -540,7 +540,8 @@ class TrucoScene(Scene):
     def _return_to_bar(self) -> None:
         """Encaminha o fim da partida.
 
-        - Vitória nas mesas 1-3: volta ao bar, que registra a moeda.
+        - Vitória nas mesas 1-3: segue para a cutscene `mesa_X_vitoria` e volta ao bar,
+          que registra a moeda e o item.
         - Vitória no Boss: registra e segue para a cutscene `desafio_final_vitoria` e `VICTORY`.
         - Derrota em qualquer mesa (inclusive o Boss): cutscene de derrota e `DEFEAT`.
         """
