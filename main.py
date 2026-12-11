@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import pygame
 
+from core.audio import AudioManager
 from core.game_state import GameState
 from core.settings import FPS, SCREEN_HEIGHT, SCREEN_WIDTH, TITLE
 from scenes.bar_map import BarMapScene
 from scenes.dialogue import DialogueScene
+from scenes.end_screen import EndScreenScene
+from scenes.main_menu import MainMenuScene
 from scenes.manager import SceneManager, SceneState
-from scenes.placeholders import PlaceholderScene
+from scenes.truco_match import TrucoScene
+from ui.mute_indicator import MuteIndicator
 
 
 def _build_scene_manager(game_state: GameState) -> SceneManager:
@@ -22,33 +26,67 @@ def _build_scene_manager(game_state: GameState) -> SceneManager:
         Instância configurada de `SceneManager` com todas as cenas registradas.
     """
     manager = SceneManager(game_state=game_state)
-    manager.register(
-        SceneState.MAIN_MENU,
-        lambda m: PlaceholderScene(
-            m,
-            title='O Bar do Truco - Menu Inicial',
-            next_state=SceneState.BAR_MAP,
-        ),
-    )
+    manager.register(SceneState.MAIN_MENU, MainMenuScene)
     manager.register(SceneState.BAR_MAP, BarMapScene)
     manager.register(SceneState.CUTSCENE, DialogueScene)
-    manager.register(
-        SceneState.TRUCO,
-        lambda m: PlaceholderScene(m, title='Mesa de Truco 2v2 (Placeholder)'),
-    )
-    manager.register(
-        SceneState.INVENTORY,
-        lambda m: PlaceholderScene(m, title='Inventário (Placeholder)'),
-    )
-    manager.register(
-        SceneState.VICTORY,
-        lambda m: PlaceholderScene(m, title='Vitória! Dívida Perdoada'),
-    )
-    manager.register(
-        SceneState.DEFEAT,
-        lambda m: PlaceholderScene(m, title='Derrota - Tente Novamente'),
-    )
+    manager.register(SceneState.TRUCO, TrucoScene)
+    manager.register(SceneState.VICTORY, EndScreenScene)
+    manager.register(SceneState.DEFEAT, EndScreenScene)
     return manager
+
+
+# trilha de cada cena; a mesa de truco usa a trilha final quando o Boss já foi liberado
+SCENE_MUSIC: dict[SceneState, str] = {
+    SceneState.MAIN_MENU: 'menu',
+    SceneState.BAR_MAP: 'bar',
+    SceneState.CUTSCENE: 'bar',
+    SceneState.TRUCO: 'bar',
+    SceneState.VICTORY: 'menu',
+    SceneState.DEFEAT: 'menu',
+}
+
+# efeito tocado ao entrar nas telas finais
+SCENE_SFX: dict[SceneState, str] = {
+    SceneState.VICTORY: 'victory',
+    SceneState.DEFEAT: 'defeat',
+}
+
+
+def _sync_audio(
+    audio: AudioManager,
+    manager: SceneManager,
+    game_state: GameState,
+    last: tuple[SceneState | None, int, int],
+) -> tuple[SceneState | None, int, int]:
+    """Toca trilha e efeitos conforme a troca de cena e o ganho de moedas e itens.
+
+    Args:
+        audio: Gerenciador de áudio do jogo.
+        manager: Gerenciador de cenas, para saber a cena atual.
+        game_state: Estado global, para detectar moedas e itens novos.
+        last: Cena, moedas e itens observados no quadro anterior.
+
+    Returns:
+        Cena, moedas e itens observados neste quadro.
+    """
+    state = manager.current_state
+    coins = game_state.coins
+    items = game_state.inventory.count
+    last_state, last_coins, last_items = last
+
+    if state is not None and state != last_state:
+        music = SCENE_MUSIC.get(state)
+        if state is SceneState.TRUCO and game_state.is_boss_unlocked:
+            music = 'final'
+        if music is not None:
+            audio.play_music(music)
+        if state in SCENE_SFX:
+            audio.play_sfx(SCENE_SFX[state])
+    if coins > last_coins:
+        audio.play_sfx('coin')
+    if items > last_items:
+        audio.play_sfx('collect')
+    return state, coins, items
 
 
 def main() -> None:
@@ -58,9 +96,14 @@ def main() -> None:
     pygame.display.set_caption(TITLE)
     clock = pygame.time.Clock()
 
+    audio = AudioManager()
+    mute_indicator = MuteIndicator()
     game_state = GameState()
     manager = _build_scene_manager(game_state)
+    # deixa o áudio ao alcance das cenas: `self.manager.audio.play_sfx(...)`
+    manager.audio = audio
     manager.change_scene(SceneState.MAIN_MENU)
+    last_audio: tuple[SceneState | None, int, int] = (None, 0, 0)
 
     running = True
     while running:
@@ -69,12 +112,17 @@ def main() -> None:
         for event in events:
             if event.type == pygame.QUIT:
                 running = False
+            audio.handle_event(event)
 
         manager.handle_events(events)
         manager.update(dt)
+        last_audio = _sync_audio(audio, manager, game_state, last_audio)
         manager.draw(screen)
+        if audio.muted:
+            mute_indicator.draw(screen)
         pygame.display.flip()
 
+    audio.shutdown()
     pygame.quit()
 
 

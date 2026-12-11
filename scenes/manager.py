@@ -8,6 +8,7 @@ from enum import Enum
 
 import pygame
 
+from core.audio import AudioManager
 from core.game_state import GameState
 
 
@@ -18,7 +19,6 @@ class SceneState(Enum):
     BAR_MAP = 'bar_map'
     CUTSCENE = 'cutscene'
     TRUCO = 'truco'
-    INVENTORY = 'inventory'
     VICTORY = 'victory'
     DEFEAT = 'defeat'
 
@@ -96,6 +96,8 @@ class SceneManager:
         self._current_scene: Scene | None = None
         self._previous_state: SceneState | None = None
         self._game_state: GameState = game_state if game_state is not None else GameState()
+        # áudio compartilhado; `None` até o `main.py` atribuir o `AudioManager`
+        self.audio: AudioManager | None = None
 
     @property
     def current_state(self) -> SceneState | None:
