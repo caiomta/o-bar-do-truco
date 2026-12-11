@@ -59,6 +59,19 @@ class Deck(Protocol):
             A carta vira sorteada do baralho.
         """
 
+    def draw_vira_excluding_rank(self, excluded_rank: CardRank | None) -> Card:
+        """Retira e retorna uma vira com valor diferente da anterior, definindo a manilha da mão.
+
+        Args:
+            excluded_rank: Valor da vira anterior.
+
+        Returns:
+            A carta vira sorteada do baralho.
+
+        Raises:
+            ValueError: Se não houver carta com valor diferente no baralho.
+        """
+
     def deal(
         self,
         player_count: int = 4,

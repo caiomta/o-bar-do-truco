@@ -37,6 +37,7 @@ from core.truco.states import (
     TrickOutcome,
     TrucoResponse,
 )
+from data.items import ITEMS, EffectType
 from data.tables import TABLE_CONFIGS, build_table_players, get_table_config
 from scenes.dialogue import speaker_color, speaker_initials
 from scenes.manager import Scene, SceneContext, SceneManager, SceneState
@@ -117,6 +118,8 @@ VIRA_CENTER = (330, 365)
 BANNER_RECT = pygame.Rect(0, 0, 260, 56)
 BANNER_SEPARATOR = ' · '
 BANNER_RECT.center = (640, 365)
+
+EFFECT_ITEM_NAMES: dict[EffectType, str] = {item.effect_type: item.name for item in ITEMS}
 
 TEAM_NAMES: dict[TeamId, str] = {TeamId.TEAM_A: 'Dupla A', TeamId.TEAM_B: 'Dupla B'}
 TRICK_LABELS: dict[TrickOutcome, tuple[str, ColorRGB]] = {
@@ -603,10 +606,20 @@ class TrucoScene(Scene):
                 if self._can_human_play(state) and state.human_player is not None:
                     self._handle_card_input(event, state.human_player, key, clicked)
 
+    def _format_effect_banner(self, result: EffectResult) -> str:
+        """Formata o banner do superpoder incluindo o nome do item e o resultado."""
+        item_name = result.effect_type and EFFECT_ITEM_NAMES.get(result.effect_type)
+        prefix = f'{item_name}{BANNER_SEPARATOR}' if item_name is not None else ''
+        if prefix and not result.message.startswith(prefix):
+            return f'{prefix}{result.message}'
+        return result.message
+
     def _on_item_activated(self, result: EffectResult) -> None:
         """Registra o resultado, exibe o banner do superpoder e dispara SFX."""
         self.last_effect_result = result
-        self._effect_banner = result.message
+        self.trick_result = None
+        self._trick_timer = 0.0
+        self._effect_banner = self._format_effect_banner(result)
         self._effect_banner_timer = EFFECT_BANNER_SECONDS
         self.inventory_overlay.close()
         audio = getattr(self.manager, 'audio', None)

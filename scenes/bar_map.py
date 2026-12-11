@@ -106,7 +106,7 @@ TABLE_NUMBERS: dict[str, int] = {
 
 COLLECTIBLE_HUD_SPECS: tuple[tuple[str, str], ...] = (
     ('xray_glasses', 'Óculos (Revelação)'),
-    ('house_cachaca', 'Cachaça (Blefe)'),
+    ('house_cachaca', 'Cachaça (Truco)'),
     ('marked_deck', 'Baralho (Vira)'),
 )
 
