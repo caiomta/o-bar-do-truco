@@ -1,4 +1,4 @@
-"""Define o esquema modular dos itens coletáveis e o catálogo placeholder."""
+"""Define o esquema modular dos itens coletáveis e o catálogo oficial."""
 
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ class Item:
         )
 
 
-_PLACEHOLDER_ITEMS: tuple[Item, ...] = (
+OFFICIAL_ITEMS: tuple[Item, ...] = (
     Item(
         id='xray_glasses',
         name='Óculos de Raio-X',
@@ -101,14 +101,25 @@ _PLACEHOLDER_ITEMS: tuple[Item, ...] = (
     ),
 )
 
+_PLACEHOLDER_ITEMS: tuple[Item, ...] = OFFICIAL_ITEMS
 
-def create_placeholder_items() -> list[Item]:
-    """Cria cópias independentes dos três itens placeholder iniciais.
+
+def create_official_items() -> list[Item]:
+    """Cria cópias independentes dos três itens oficiais do catálogo.
 
     Returns:
-        Lista com os três itens coletáveis iniciais para testes de UI e motor.
+        Lista com os três itens coletáveis oficiais para a campanha e partidas.
     """
-    return [item.clone() for item in _PLACEHOLDER_ITEMS]
+    return [item.clone() for item in OFFICIAL_ITEMS]
+
+
+def create_placeholder_items() -> list[Item]:
+    """Alias de compatibilidade que retorna cópias dos itens oficiais.
+
+    Returns:
+        Lista com os três itens coletáveis do catálogo oficial.
+    """
+    return create_official_items()
 
 
 def get_table_item(source_table: int) -> Item:
@@ -126,7 +137,7 @@ def get_table_item(source_table: int) -> Item:
     if isinstance(source_table, bool) or source_table not in PRELIMINARY_TABLES:
         raise ValueError(f'Mesa preliminar inválida: {source_table}')
 
-    for item in _PLACEHOLDER_ITEMS:
+    for item in OFFICIAL_ITEMS:
         if item.source_table == source_table:
             return item.clone()
 
