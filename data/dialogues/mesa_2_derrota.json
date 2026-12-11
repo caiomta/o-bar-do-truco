@@ -1,0 +1,22 @@
+{
+  "id_cena": "mesa_2_derrota",
+  "proxima_cena": "defeat",
+  "falas": [
+    {
+      "personagem": "Williana",
+      "retrato": "williana",
+      "texto": "Diagnóstico: mão fraca. Tratamento: corre."
+    },
+    {
+      "personagem": "Lucas",
+      "retrato": "lucas",
+      "texto": "Perdeu? A areia não perdoa quem vacila na mesa."
+    },
+    {
+      "personagem": "Gartô",
+      "retrato": "garto",
+      "expressao": "preocupado",
+      "texto": "Fiquei sem saída… e com a pressão lá em cima."
+    }
+  ]
+}

@@ -40,6 +40,30 @@ class BetManager:
         self._state = BetState(current_value=value)
         return self._state
 
+    def cancel_pending_raise(self) -> BetState:
+        """Cancela o aumento pendente mantendo ``current_value`` e ``requester_team``.
+
+        Preserva ``requester_team`` para impedir que a dupla desafiante peça um novo
+        aumento consecutivo no mesmo turno, mantendo a escada liberada para a outra
+        dupla.
+
+        Returns:
+            Novo estado imutável ``BetState`` sem pedido pendente.
+
+        Raises:
+            ValueError: Se não houver aumento pendente para cancelar.
+        """
+        if not self._state.awaiting_response:
+            raise ValueError('No truco request is awaiting response.')
+
+        self._state = BetState(
+            current_value=self._state.current_value,
+            pending_value=None,
+            requester_team=self._state.requester_team,
+            awaiting_response=False,
+        )
+        return self._state
+
     def can_request_raise(self, team: TeamId) -> bool:
         """Verifica se a dupla informada pode pedir aumento neste momento.
 

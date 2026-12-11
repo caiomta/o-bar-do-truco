@@ -8,6 +8,8 @@ from core.settings import PLAYER_SPEED, SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE
 from data.items import PRELIMINARY_TABLES
 from scenes.manager import Scene, SceneContext, SceneManager, SceneState
 from ui.assets_loader import AssetLoader
+from ui.inventory_overlay import InventoryOverlay
+from ui.pixel_art import COIN_BY_TABLE
 from ui.theme import (
     COLOR_BOSS,
     COLOR_BOSS_LOCKED,
@@ -18,6 +20,7 @@ from ui.theme import (
     COLOR_HUD_BUTTON,
     COLOR_HUD_BUTTON_HOVER,
     COLOR_NPC,
+    COLOR_OUTSIDE_MAP,
     COLOR_PLAYER,
     COLOR_SHADOW,
     COLOR_SUCCESS,
@@ -37,8 +40,8 @@ BAR_LAYOUT = [
     'W.............W....W',
     'W..1.......2..W..O.W',  # 1, 2, 3 = Mesas livres | O = Sr. Ovudo Dumpty (Boss)
     'W.............W....W',
-    'W........P.........W',  # P = Gartô Baleno (Player)
-    'W..................W',
+    'W........P....V....W',  # P = Gartô Baleno (Player) | V = cordão VIP (some com 3/3)
+    'W.............V....W',
     'W..3..........W....W',
     'W.............W....W',
     'W......N......W....W',  # N = NPC bêbado
@@ -52,7 +55,13 @@ REQUIRED_BOSS_COINS = len(PRELIMINARY_TABLES)
 
 HUD_BAR_HEIGHT = TILE_SIZE
 
-_COLOR_OUTSIDE_MAP = (20, 16, 14)
+# sala VIP do Boss, em tiles (colunas 15-18, linhas 1-9): piso com tapete
+_VIP_ROOM_TILES = pygame.Rect(15, 1, 4, 9)
+VIP_ROPE_CELL = 'V'
+HUD_MARGIN_X = 20
+HUD_COIN_SIZE = 28
+HUD_COIN_GAP = 4
+HUD_PENDING_COIN_ALPHA = 90
 
 # sprite de cada célula do layout (`ui/pixel_art.py` ou `assets/sprites/*.png`)
 _CELL_SPRITES: dict[str, str] = {
@@ -64,6 +73,7 @@ _CELL_SPRITES: dict[str, str] = {
     'O': 'ovudo',
     'N': 'npc_bebado',
     'P': 'garto',
+    VIP_ROPE_CELL: 'vip_rope',
 }
 INVENTORY_BUTTON_RECT = pygame.Rect(SCREEN_WIDTH - 180, 12, 160, 40)
 
@@ -73,6 +83,7 @@ INTERACTION_TARGETS: dict[str, SceneState] = {
     'mesa_3': SceneState.TRUCO,
     'boss_ovudo': SceneState.TRUCO,
     'npc_bebado': SceneState.CUTSCENE,
+    'vip_rope': SceneState.CUTSCENE,
 }
 
 INTERACTION_LABELS: dict[str, str] = {
@@ -81,6 +92,16 @@ INTERACTION_LABELS: dict[str, str] = {
     'mesa_3': 'Mesa 3',
     'boss_ovudo': 'Sr. Ovudo Dumpty',
     'npc_bebado': 'NPC Bêbado',
+    'vip_rope': 'Sala VIP',
+}
+
+# roteiro (`data/dialogues/<id>.json`) exibido antes da partida de cada mesa.
+# Ao fim da partida, a cena de truco pode mostrar `<id>_vitoria` ou `<id>_derrota`.
+TABLE_DIALOGUES: dict[str, str] = {
+    'mesa_1': 'mesa_1',
+    'mesa_2': 'mesa_2',
+    'mesa_3': 'mesa_3',
+    'boss_ovudo': 'desafio_final',
 }
 
 TABLE_NUMBERS: dict[str, int] = {
@@ -89,9 +110,12 @@ TABLE_NUMBERS: dict[str, int] = {
     'mesa_3': 3,
 }
 
+# objetos que ficam trancados (abrem `boss_bloqueado`) até o jogador ter 3/3 moedas
+VIP_LOCKED_EVENTS: frozenset[str] = frozenset({'boss_ovudo', 'vip_rope'})
+
 COLLECTIBLE_HUD_SPECS: tuple[tuple[str, str], ...] = (
     ('xray_glasses', 'Óculos (Revelação)'),
-    ('house_cachaca', 'Cachaça (Blefe)'),
+    ('house_cachaca', 'Cachaça (Truco)'),
     ('marked_deck', 'Baralho (Vira)'),
 )
 
@@ -308,6 +332,8 @@ class BarMapScene(Scene):
         self.interactables = pygame.sprite.Group()
         self.all_sprites = pygame.sprite.Group()
         self.player: Player | None = None
+        self.vip_rope: Interactable | None = None
+        self._spawn_center: tuple[int, int] | None = None
         self.pending_interactable: Interactable | None = None
         self.last_context: SceneContext = {}
         self.feedback_message: str = ''
@@ -318,17 +344,46 @@ class BarMapScene(Scene):
         self.hud_font = pygame.font.SysFont('arial', 18, bold=True)
         self.hud_items_font = pygame.font.SysFont('arial', 15, bold=True)
         self.assets = AssetLoader()
+        self.coin_icons = self._build_coin_icons()
+        self.inventory_overlay = InventoryOverlay(self.game_state, assets=self.assets)
         self.floor = self._build_floor()
         self._build_map()
         self._sync_interactable_visuals()
 
+    def _build_coin_icons(self) -> dict[int, tuple[pygame.Surface, pygame.Surface]]:
+        """Prepara, por mesa, o ícone da moeda conquistada e a versão apagada (pendente)."""
+        size = (HUD_COIN_SIZE, HUD_COIN_SIZE)
+        icons: dict[int, tuple[pygame.Surface, pygame.Surface]] = {}
+        for table in PRELIMINARY_TABLES:
+            earned = self.assets.item_icon(COIN_BY_TABLE[table], size)
+            pending = pygame.transform.grayscale(earned)
+            pending.set_alpha(HUD_PENDING_COIN_ALPHA)
+            icons[table] = (earned, pending)
+        return icons
+
+    def _draw_coin_icons(self, surface: pygame.Surface) -> int:
+        """Desenha as moedas das mesas na HUD e devolve o `x` onde elas terminam."""
+        x = HUD_MARGIN_X
+        y = (HUD_BAR_HEIGHT - HUD_COIN_SIZE) // 2
+        for table in PRELIMINARY_TABLES:
+            earned, pending = self.coin_icons[table]
+            is_earned = self.game_state.is_table_defeated(table)
+            surface.blit(earned if is_earned else pending, (x, y))
+            x += HUD_COIN_SIZE + HUD_COIN_GAP
+        return x
+
     def _build_floor(self) -> pygame.Surface:
         floor = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
-        floor.fill(_COLOR_OUTSIDE_MAP)
+        floor.fill(COLOR_OUTSIDE_MAP)
         tile = self.assets.sprite('floor', (TILE_SIZE, TILE_SIZE))
         for y in range(0, len(BAR_LAYOUT) * TILE_SIZE, TILE_SIZE):
             for x in range(0, len(BAR_LAYOUT[0]) * TILE_SIZE, TILE_SIZE):
                 floor.blit(tile, (x, y))
+
+        carpet = self.assets.sprite('vip_carpet', (TILE_SIZE, TILE_SIZE))
+        for row in range(_VIP_ROOM_TILES.top, _VIP_ROOM_TILES.bottom):
+            for col in range(_VIP_ROOM_TILES.left, _VIP_ROOM_TILES.right):
+                floor.blit(carpet, (col * TILE_SIZE, row * TILE_SIZE))
         return floor
 
     def _draw_text(
@@ -348,6 +403,7 @@ class BarMapScene(Scene):
         return self.assets.sprite(_CELL_SPRITES[cell], size)
 
     def _build_map(self) -> None:
+        rope_tiles: list[pygame.Rect] = []
         for row_idx, row in enumerate(BAR_LAYOUT):
             for col_idx, cell in enumerate(row):
                 x = col_idx * TILE_SIZE
@@ -374,9 +430,31 @@ class BarMapScene(Scene):
                     self.interactables.add(obj)
                     self.all_sprites.add(obj)
                 elif cell == 'P':
+                    self._spawn_center = (x + TILE_SIZE // 2, y + TILE_SIZE // 2)
                     self.player = Player(x, y)
                     self.player.image = self._sprite_for(cell, self.player.rect.size)
                     self.all_sprites.add(self.player)
+                elif cell == VIP_ROPE_CELL:
+                    rope_tiles.append(pygame.Rect(x, y, TILE_SIZE, TILE_SIZE))
+
+        if rope_tiles:
+            self.vip_rope = self._build_vip_rope(rope_tiles)
+
+    def _build_vip_rope(self, tiles: list[pygame.Rect]) -> Interactable:
+        """Cria o cordão VIP como um único objeto sólido cobrindo toda a passagem."""
+        area = tiles[0].unionall(tiles[1:])
+        rope = Interactable(
+            area.x,
+            area.y,
+            area.width,
+            area.height,
+            COLOR_BOSS_LOCKED,
+            'vip_rope',
+            INTERACTION_TARGETS['vip_rope'],
+        )
+        # um único sprite atravessado, fechando a passagem de ponta a ponta
+        rope.set_sprite(self._sprite_for(VIP_ROPE_CELL, area.size))
+        return rope
 
     def _get_table_number(self, event_id: str) -> int | None:
         return TABLE_NUMBERS.get(event_id)
@@ -387,7 +465,28 @@ class BarMapScene(Scene):
             return False
         return self.game_state.is_table_defeated(table_number)
 
+    def _is_vip_locked(self, event_id: str) -> bool:
+        return event_id in VIP_LOCKED_EVENTS and not self.game_state.is_boss_unlocked
+
+    def _sync_vip_rope(self) -> None:
+        """Mostra o cordão (sólido) com menos de 3 moedas e o libera com 3/3.
+
+        Volta a aparecer se o estado for reiniciado (Jogar Novamente).
+        """
+        if self.vip_rope is None:
+            return
+        if self.game_state.is_boss_unlocked:
+            if self.vip_rope.alive():
+                self.vip_rope.kill()
+                if self.pending_interactable is self.vip_rope:
+                    self.pending_interactable = None
+        elif not self.vip_rope.alive():
+            self.walls.add(self.vip_rope)
+            self.interactables.add(self.vip_rope)
+            self.all_sprites.add(self.vip_rope)
+
     def _sync_interactable_visuals(self) -> None:
+        self._sync_vip_rope()
         for obj in self.interactables:
             if not isinstance(obj, Interactable):
                 continue
@@ -398,12 +497,29 @@ class BarMapScene(Scene):
             else:
                 obj.set_color(obj.base_color)
 
+    def reset(self) -> None:
+        """Restaura spawn inicial do jogador, interações pendentes e feedback visual."""
+        self.pending_interactable = None
+        self.last_context = {}
+        self.feedback_message = ''
+        self.feedback_color = COLOR_ERROR
+        self.feedback_timer = 0.0
+        self.inventory_overlay.close()
+
+        if self.player is not None and self._spawn_center is not None:
+            self.player.rect.center = self._spawn_center
+            self.player.pos = pygame.math.Vector2(self.player.rect.topleft)
+            self.player.clear_move_target()
+
+        self._sync_interactable_visuals()
+
     def on_enter(self, context: SceneContext | None = None) -> None:
         """Registra o contexto recebido e sincroniza vitórias retornadas de mesas.
 
         Args:
             context: Dados opcionais da transição recebidos pelo gerenciador.
         """
+        self.inventory_overlay.close()
         self.last_context = dict(context) if context is not None else {}
         won = self.last_context.get('won') is True
         raw_table_id = self.last_context.get('table_id') or self.last_context.get('event_id')
@@ -419,42 +535,44 @@ class BarMapScene(Scene):
                     f'{self.game_state.coins}/{REQUIRED_BOSS_COINS}{reward_suffix}',
                     is_error=False,
                 )
-            elif raw_table_id == 'boss_ovudo' and not self.game_state.boss_defeated:
-                self.game_state.record_boss_victory()
-                self._set_feedback('Sr. Ovudo Dumpty derrotado!', is_error=False)
 
         self._sync_interactable_visuals()
 
     def on_exit(self) -> None:
         """Executa limpeza leve ao sair da cena preservando a posição do jogador."""
         self.pending_interactable = None
+        self.inventory_overlay.close()
         if self.player is not None:
             self.player.clear_move_target()
 
     def handle_events(self, events: list[pygame.event.Event]) -> None:
-        """Processa eventos de teclado (E/Enter/I) e clique do mouse.
+        """Processa eventos do overlay de inventário, teclado (E/Enter/I) e mouse.
 
         Args:
             events: Lista de eventos coletados pelo loop principal do Pygame.
         """
         for event in events:
+            if self.inventory_overlay.handle_event(event, allow_items=False):
+                if self.inventory_overlay.is_open:
+                    self._cancel_pending_movement()
+                continue
             if event.type == pygame.KEYDOWN:
                 if event.key in {pygame.K_e, pygame.K_RETURN, pygame.K_KP_ENTER}:
                     self._check_interaction()
-                elif event.key == pygame.K_i:
-                    self._open_inventory()
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 if self.inventory_button_rect.collidepoint(event.pos):
                     self._open_inventory()
                 elif event.pos[1] >= HUD_BAR_HEIGHT:
                     self._handle_mouse_click(event.pos)
 
+    def _cancel_pending_movement(self) -> None:
+        self.pending_interactable = None
+        if self.player is not None:
+            self.player.clear_move_target()
+
     def _open_inventory(self) -> None:
-        context: SceneContext = {
-            'source': SceneState.BAR_MAP.value,
-            'coins': self.game_state.coins,
-        }
-        self.manager.change_scene(SceneState.INVENTORY, context=context)
+        self._cancel_pending_movement()
+        self.inventory_overlay.open()
 
     def _handle_mouse_click(self, mouse_pos: tuple[int, int]) -> None:
         if self.player is None:
@@ -525,11 +643,9 @@ class BarMapScene(Scene):
             self._set_feedback(f'{table_label} já foi vencida! Escolha outra mesa.', is_error=True)
             return
 
-        if interactable.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked:
-            self._set_feedback(
-                f'Sr. Ovudo Dumpty bloqueado! Colete {REQUIRED_BOSS_COINS} moedas '
-                f'({self.game_state.coins}/{REQUIRED_BOSS_COINS}).',
-                is_error=True,
+        if self._is_vip_locked(interactable.event_id):
+            self.manager.change_scene(
+                SceneState.CUTSCENE, context={'dialogue_id': 'boss_bloqueado'}
             )
             return
 
@@ -542,13 +658,29 @@ class BarMapScene(Scene):
         if interactable.target_state is SceneState.TRUCO:
             context['table_id'] = interactable.event_id
             table_number = self._get_table_number(interactable.event_id)
+            # o Boss não é mesa preliminar: `None` evita manter o número da última mesa.
+            self.game_state.current_table = table_number
             if table_number is not None:
-                self.game_state.current_table = table_number
                 context['table_number'] = table_number
         elif interactable.target_state is SceneState.CUTSCENE:
-            context['dialogue_id'] = 'introducao'
+            context['dialogue_id'] = 'npc_bebado'
 
-        self.manager.change_scene(interactable.target_state, context=context)
+        dialogue_id = TABLE_DIALOGUES.get(interactable.event_id)
+        if dialogue_id is None:
+            self.manager.change_scene(interactable.target_state, context=context)
+            return
+
+        # mesas passam antes pelo diálogo de apresentação; o contexto da partida segue
+        # em `next_context`. A cena de truco deve voltar ao mapa com `change_scene`,
+        # pois o `previous_state` dela será `CUTSCENE`.
+        self.manager.change_scene(
+            SceneState.CUTSCENE,
+            context={
+                'dialogue_id': dialogue_id,
+                'next_state': interactable.target_state,
+                'next_context': context,
+            },
+        )
 
     def _format_collectibles_hud(self) -> str:
         parts: list[str] = []
@@ -568,7 +700,8 @@ class BarMapScene(Scene):
             2,
         )
 
-        # Progresso de moedas (esquerda)
+        # Progresso de moedas (esquerda): ícones de bronze, prata e ouro + contador
+        coins_x = self._draw_coin_icons(surface) + HUD_COIN_GAP * 2
         coins_text = f'Moedas: {self.game_state.coins}/{REQUIRED_BOSS_COINS}'
         if self.game_state.is_boss_unlocked:
             coins_text += ' (Boss Liberado!)'
@@ -576,8 +709,8 @@ class BarMapScene(Scene):
         hud_shadow = self.hud_font.render(coins_text, True, COLOR_SHADOW)
         hud_surface = self.hud_font.render(coins_text, True, hud_color)
         coins_y = (HUD_BAR_HEIGHT - hud_surface.get_height()) // 2
-        surface.blit(hud_shadow, (22, coins_y + 2))
-        surface.blit(hud_surface, (20, coins_y))
+        surface.blit(hud_shadow, (coins_x + 2, coins_y + 2))
+        surface.blit(hud_surface, (coins_x, coins_y))
 
         # Contador de coletáveis por tipo (centro)
         items_text = self._format_collectibles_hud()
@@ -610,6 +743,9 @@ class BarMapScene(Scene):
             if self.feedback_timer == 0.0:
                 self.feedback_message = ''
 
+        if self.inventory_overlay.is_open:
+            return
+
         if self.player is not None:
             self.player.update(dt, self.walls)
 
@@ -623,7 +759,7 @@ class BarMapScene(Scene):
                     self.pending_interactable = None
 
     def draw(self, surface: pygame.Surface) -> None:
-        """Renderiza o bar, HUD de moedas/coletáveis, marcadores de vitória e avisos.
+        """Renderiza o bar, HUD de moedas/coletáveis, avisos e o modal de inventário.
 
         Args:
             surface: Superfície principal onde a cena será desenhada.
@@ -645,9 +781,7 @@ class BarMapScene(Scene):
         # desenha rótulos, status e contorno de destaque nos objetos interativos
         for obj in self.interactables:
             if isinstance(obj, Interactable):
-                is_boss_locked = (
-                    obj.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked
-                )
+                is_boss_locked = self._is_vip_locked(obj.event_id)
                 is_defeated = self._is_table_defeated(obj.event_id)
 
                 if obj is highlighted:
@@ -675,7 +809,7 @@ class BarMapScene(Scene):
             self._draw_text(surface, self.feedback_message, self.feedback_color, topleft=(20, 688))
         elif nearby is not None:
             nearby_name = INTERACTION_LABELS.get(nearby.event_id, nearby.event_id)
-            if nearby.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked:
+            if self._is_vip_locked(nearby.event_id):
                 prompt_text = (
                     f'{nearby_name} trancado ({self.game_state.coins}/{REQUIRED_BOSS_COINS} '
                     'moedas) - Pressione [E/Enter] ou clique'
@@ -690,7 +824,7 @@ class BarMapScene(Scene):
             self._draw_text(surface, prompt_text, prompt_color, topleft=(20, 688))
         elif hovered is not None:
             hovered_name = INTERACTION_LABELS.get(hovered.event_id, hovered.event_id)
-            if hovered.event_id == 'boss_ovudo' and not self.game_state.is_boss_unlocked:
+            if self._is_vip_locked(hovered.event_id):
                 hint_color = COLOR_ERROR
             elif self._is_table_defeated(hovered.event_id):
                 hint_color = COLOR_TEXT_MUTED
@@ -702,3 +836,5 @@ class BarMapScene(Scene):
                 hint_color,
                 topleft=(20, 688),
             )
+
+        self.inventory_overlay.draw(surface)

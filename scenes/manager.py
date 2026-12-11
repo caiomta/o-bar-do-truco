@@ -8,6 +8,7 @@ from enum import Enum
 
 import pygame
 
+from core.audio import AudioManager
 from core.game_state import GameState
 
 
@@ -18,7 +19,6 @@ class SceneState(Enum):
     BAR_MAP = 'bar_map'
     CUTSCENE = 'cutscene'
     TRUCO = 'truco'
-    INVENTORY = 'inventory'
     VICTORY = 'victory'
     DEFEAT = 'defeat'
 
@@ -96,6 +96,8 @@ class SceneManager:
         self._current_scene: Scene | None = None
         self._previous_state: SceneState | None = None
         self._game_state: GameState = game_state if game_state is not None else GameState()
+        # áudio compartilhado; `None` até o `main.py` atribuir o `AudioManager`
+        self.audio: AudioManager | None = None
 
     @property
     def current_state(self) -> SceneState | None:
@@ -129,6 +131,16 @@ class SceneManager:
         """
         self._factories[state] = factory
         self._instances.pop(state, None)
+
+    def reset_scene(self, state: SceneState) -> None:
+        """Reseta a instância em cache do estado informado, caso exista e suporte `reset`.
+
+        Args:
+            state: Estado da cena que deve ser reinicializada.
+        """
+        scene = self._instances.get(state)
+        if scene is not None and hasattr(scene, 'reset') and callable(scene.reset):
+            scene.reset()
 
     def change_scene(self, state: SceneState, context: SceneContext | None = None) -> None:
         """Alterna a cena ativa para o estado informado, repassando contexto.

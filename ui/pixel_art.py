@@ -174,22 +174,40 @@ _TABLE: Grid = [
     '................',
 ]
 
+# Cordão atravessado na passagem da sala VIP (16x32 = 2 tiles): poste em cima,
+# poste embaixo e a corda vermelha fechando a entrada entre eles.
 _VIP_ROPE: Grid = [
     '................',
+    '.......yy.......',
+    '.......YY.......',
+    '.......YYrr.....',
+    '.......YY.rr....',
+    '.......YY..r....',
+    '......BYYB.rr...',
+    '......BBBB..r...',
+    '............r...',
+    '............rr..',
+    '.............r..',
+    '.............r..',
+    '.............r..',
+    '.............r..',
+    '.............r..',
+    '.............r..',
+    '.............r..',
+    '.............r..',
+    '.............r..',
+    '.............r..',
+    '............rr..',
+    '............r...',
+    '.......yy...r...',
+    '.......YY..rr...',
+    '.......YY.rr....',
+    '.......YYrr.....',
+    '.......YY.......',
+    '.......YY.......',
+    '......BYYB......',
+    '......BBBB......',
     '................',
-    '................',
-    '................',
-    '................',
-    '.yy..........yy.',
-    '.YY..........YY.',
-    '.YYrr......rrYY.',
-    '.YY.rrr..rrr.YY.',
-    '.YY....rr....YY.',
-    '.YY..........YY.',
-    '.YY..........YY.',
-    '.YY..........YY.',
-    'BYYB........BYYB',
-    'BBBB........BBBB',
     '................',
 ]
 
@@ -569,6 +587,30 @@ _DEADPINGA_PORTRAIT: Grid = [
     '.nnnRrrrrnnrrrrRnnn.',
 ]
 
+# Mesma paleta do sprite do mapa: careca grisalho, nariz vermelho e camisa roxa.
+_NPC_BEBADO_PORTRAIT: Grid = [
+    '....................',
+    '.......ssssss.......',
+    '.....ssssssssss.....',
+    '....ssssssssssss....',
+    '...aassssssssssaa...',
+    '...aasAAssssAAsaa...',
+    '...aasWnssssnWsaa...',
+    '...aarsssrrsssraa...',
+    '....sssssrrsssss....',
+    '....SaaakkkkkaaS....',
+    '.....SaaaaaaaaS.....',
+    '.......SSSSSS.......',
+    '....pppSSSSSSppp....',
+    '..ppppppSSpppp.wWw..',
+    '.pppppppppppppwwwww.',
+    '.ppppppppppppskyyYk.',
+    '.pppppppppppsskyyYkk',
+    '.pppppyppppppskyyYkk',
+    '.ppppppppppppskyyYk.',
+    '.ppppppppppppskkkkk.',
+]
+
 PORTRAIT_EXPRESSIONS: dict[str, dict[str, dict[int, str]]] = {
     'garto': {
         'preocupado': {
@@ -608,6 +650,7 @@ PORTRAITS: dict[str, Grid] = {
     'fernanda': _FERNANDA_PORTRAIT,
     'darby': _DARBY_PORTRAIT,
     'deadpinga': _DEADPINGA_PORTRAIT,
+    'npc_bebado': _NPC_BEBADO_PORTRAIT,
 }
 
 # --- Ícones (16x16) ---------------------------------------------------------------

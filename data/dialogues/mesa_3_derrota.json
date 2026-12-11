@@ -1,0 +1,22 @@
+{
+  "id_cena": "mesa_3_derrota",
+  "proxima_cena": "defeat",
+  "falas": [
+    {
+      "personagem": "Seu Madrugada",
+      "retrato": "seu_madrugada",
+      "texto": "Ganhei! Agora dá pra pagar um mês de aluguel… ou não."
+    },
+    {
+      "personagem": "Tsuneide",
+      "retrato": "tsuneide",
+      "texto": "Eu disse que nunca perco… quase nunca."
+    },
+    {
+      "personagem": "Gartô",
+      "retrato": "garto",
+      "expressao": "preocupado",
+      "texto": "Perdi feio, Tsuneide… o bar cobra o preço."
+    }
+  ]
+}

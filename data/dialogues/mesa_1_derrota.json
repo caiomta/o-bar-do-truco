@@ -1,0 +1,27 @@
+{
+  "id_cena": "mesa_1_derrota",
+  "proxima_cena": "defeat",
+  "falas": [
+    {
+      "personagem": "Zé Vinicius",
+      "retrato": "ze_vinicius",
+      "texto": "VITÓRIA! Alguém me segura que eu vou chorar de emoção!"
+    },
+    {
+      "personagem": "Natalia",
+      "retrato": "natalia",
+      "texto": "Vestido estampado novo garantido. Obrigada, Gartô!"
+    },
+    {
+      "personagem": "Fernanda",
+      "retrato": "fernanda",
+      "texto": "Respira, Gartô. Paciência também ganha mão."
+    },
+    {
+      "personagem": "Gartô",
+      "retrato": "garto",
+      "expressao": "preocupado",
+      "texto": "Sem moeda dessa vez… e a dívida só aperta."
+    }
+  ]
+}
