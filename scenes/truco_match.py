@@ -427,14 +427,9 @@ class TrucoScene(Scene):
 
         phase, hand = state.phase, state.round_state
         if phase is MatchPhase.MATCH_FINISHED:
-            label = (
-                '[Enter] Voltar ao bar'
-                if state.winner_team is TeamId.TEAM_A and self._table_id != BOSS_TABLE_ID
-                else '[Enter] Continuar'
-            )
             controls.append(
                 Control(
-                    label,
+                    '[Enter] Continuar',
                     CONFIRM_KEYS,
                     self._return_to_bar,
                     enabled=not self.showing_trick_result,
@@ -564,10 +559,14 @@ class TrucoScene(Scene):
 
         if won:
             self.manager.change_scene(
-                SceneState.BAR_MAP,
+                SceneState.CUTSCENE,
                 {
-                    'table_id': self._table_id,
-                    'won': True,
+                    'dialogue_id': f'{self._table_id}_vitoria',
+                    'next_state': SceneState.BAR_MAP,
+                    'next_context': {
+                        'table_id': self._table_id,
+                        'won': True,
+                    },
                 },
             )
             return
