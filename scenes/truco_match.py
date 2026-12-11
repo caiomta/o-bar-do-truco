@@ -429,7 +429,7 @@ class TrucoScene(Scene):
         if phase is MatchPhase.MATCH_FINISHED:
             label = (
                 '[Enter] Voltar ao bar'
-                if state.winner_team is TeamId.TEAM_A
+                if state.winner_team is TeamId.TEAM_A and self._table_id != BOSS_TABLE_ID
                 else '[Enter] Continuar'
             )
             controls.append(
@@ -543,9 +543,25 @@ class TrucoScene(Scene):
         return f'{self._table_id}_derrota'
 
     def _return_to_bar(self) -> None:
-        """Encaminha o fim da partida: vitória volta ao bar; derrota vai para cutscene/DEFEAT."""
+        """Encaminha o fim da partida.
+
+        - Vitória nas mesas 1-3: volta ao bar, que registra a moeda.
+        - Vitória no Boss: registra e segue para a cutscene `desafio_final_vitoria` e `VICTORY`.
+        - Derrota em qualquer mesa (inclusive o Boss): cutscene de derrota e `DEFEAT`.
+        """
         state = self.engine.get_state()
         won = state.winner_team is TeamId.TEAM_A
+        if won and self._table_id == BOSS_TABLE_ID:
+            self.game_state.record_boss_victory()
+            self.manager.change_scene(
+                SceneState.CUTSCENE,
+                {
+                    'dialogue_id': 'desafio_final_vitoria',
+                    'next_state': SceneState.VICTORY,
+                },
+            )
+            return
+
         if won:
             self.manager.change_scene(
                 SceneState.BAR_MAP,

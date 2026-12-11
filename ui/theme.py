@@ -13,6 +13,7 @@ COLOR_BOSS: ColorRGB = (255, 215, 0)
 COLOR_BOSS_LOCKED: ColorRGB = (150, 95, 70)
 COLOR_NPC: ColorRGB = (180, 100, 200)
 COLOR_PLAYER: ColorRGB = (50, 150, 255)
+COLOR_OUTSIDE_MAP: ColorRGB = (20, 16, 14)  # faixa fora da grade do mapa
 
 # Cores de interface e texto
 COLOR_TEXT: ColorRGB = (255, 255, 255)
