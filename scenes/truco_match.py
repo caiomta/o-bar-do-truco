@@ -579,17 +579,21 @@ class TrucoScene(Scene):
     def _play_human_card(self, human: PlayerState, card_index: int) -> None:
         """Executa a jogada de uma carta do Gartô no motor."""
         self.engine.play_card(human.player_id, card_index)
+        self._play_sfx('card')
         self._selected_card = 0
         self._sync_trick_result()
 
     def _request_truco(self, player_id: str) -> None:
         """Solicita aumento de aposta em nome do jogador humano."""
         self.engine.request_truco(player_id)
+        self._play_sfx('truco')
         self._sync_trick_result()
 
     def _respond_truco(self, player_id: str, response: TrucoResponse) -> None:
         """Responde a um pedido de aumento da dupla adversária."""
         self.engine.respond_truco(player_id, response)
+        if response is TrucoResponse.RAISE:
+            self._play_sfx('truco')
         self._sync_trick_result()
 
     def _respond_hand_of_eleven(self, player_id: str, accept: bool) -> None:
@@ -695,6 +699,24 @@ class TrucoScene(Scene):
         if audio is not None and hasattr(audio, 'play_sfx'):
             audio.play_sfx(name)
 
+    def _play_bot_action_sfx(self, previous: MatchState, current: MatchState) -> None:
+        """Dispara SFX de carta ou aumento de aposta após uma ação executada por bot."""
+        before, after = previous.round_state, current.round_state
+        if before.hand_number != after.hand_number:
+            return
+        if sum(len(player.hand) for player in current.players) < sum(
+            len(player.hand) for player in previous.players
+        ):
+            self._play_sfx('card')
+            return
+        if (
+            current.phase is MatchPhase.AWAITING_TRUCO_RESPONSE
+            and after.bet.awaiting_response
+            and after.bet.pending_value is not None
+            and after.bet.pending_value != before.bet.pending_value
+        ):
+            self._play_sfx('truco')
+
     def _handle_card_input(
         self,
         event: pygame.event.Event,
@@ -774,9 +796,11 @@ class TrucoScene(Scene):
         if state.phase in (MatchPhase.WAITING_START, MatchPhase.HAND_FINISHED):
             self._start_next_hand()
         else:
+            previous_state = state
             state = self.engine.step_bot_turn(self._bot_policy)
             for player_id, decision in self._bot_policy.pop_decisions():
                 self.signals.on_bot_action(state, player_id, decision)
+            self._play_bot_action_sfx(previous_state, state)
             self._sync_trick_result()
 
     # --- desenho -------------------------------------------------------------------
