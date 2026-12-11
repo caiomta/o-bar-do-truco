@@ -1,13 +1,9 @@
-"""Cena da mesa de Truco Paulista 2v2 (`SceneState.TRUCO`): layout em 1280x720.
+"""Cena da mesa de Truco Paulista 2v2 (`SceneState.TRUCO`): layout e jogabilidade.
 
-Mostra o `MatchState` do `PaulistaTrucoEngine` em tempo real: as mãos dos quatro
-assentos, a vira e a manilha, as cartas da vaza, o placar, o histórico das vazas e o
-valor da aposta, além da Mão de 11, da Mão de Ferro e do aviso de fim de vaza/mão.
-
-Esta cena só desenha o estado da partida. Jogar cartas, turnos dos bots e apostas
-ficam com a #20; sinais para o parceiro, com a #21. Elas podem acessar o motor por
-`TrucoScene.engine` e usar `TrucoScene.showing_trick_result` para aguardar o aviso
-de fim de vaza antes da próxima jogada.
+Mostra e orquestra o `MatchState` de um `TrucoEngine` (`PaulistaTrucoEngine`) em tempo
+real: mãos dos quatro assentos, vira e manilha, cartas da vaza, placar, histórico das
+vazas, apostas (`3/6/9/12`), Mão de 11, Mão de Ferro, turnos automáticos dos bots,
+controles por mouse/teclado e overlay modal de inventário (`InventoryOverlay`) preservando a mesa.
 
 Exemplo de uso a partir do mapa ou de um diálogo:
 
@@ -18,15 +14,19 @@ Exemplo de uso a partir do mapa ou de um diálogo:
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 
 import pygame
 
 from core.inventory import EffectResult
 from core.settings import SCREEN_WIDTH
 from core.truco.cards import Card
+from core.truco.engine import TrucoEngine
 from core.truco.paulista_engine import PaulistaTrucoEngine
 from core.truco.states import (
+    BET_LADDER,
     WINNING_SCORE,
     MatchPhase,
     MatchState,
@@ -35,6 +35,7 @@ from core.truco.states import (
     SeatPosition,
     TeamId,
     TrickOutcome,
+    TrucoResponse,
 )
 from data.tables import TABLE_CONFIGS, build_table_players, get_table_config
 from scenes.dialogue import speaker_color, speaker_initials
@@ -66,13 +67,28 @@ DEFAULT_TABLE_ID = 'mesa_1'
 BOSS_TABLE_ID = 'boss_ovudo'
 TRICK_RESULT_SECONDS = 1.0
 EFFECT_BANNER_SECONDS = 2.5
+BOT_ACTION_DELAY = 0.75
+CARD_HOVER_LIFT = 12
 
 HUD_HEIGHT = 56
-INVENTORY_BUTTON_RECT = pygame.Rect(975, 10, 155, 36)
 HAND_CARD_SIZE = (96, 136)
 BOT_CARD_SIZE = (64, 90)
 PLAYED_CARD_SIZE = (72, 102)
 PORTRAIT_SIZE = (56, 56)
+
+CONTROL_X = 956
+CONTROL_Y = 542
+CONTROL_WIDTH = 300
+CONTROL_HEIGHT = 34
+CONTROL_STEP = 40
+
+BET_LABELS: dict[int, str] = {3: 'Truco!', 6: 'Seis!', 9: 'Nove!', 12: 'Doze!'}
+CONFIRM_KEYS: tuple[int, ...] = (pygame.K_RETURN, pygame.K_KP_ENTER)
+CARD_HOTKEYS: tuple[tuple[int, int], ...] = (
+    (pygame.K_1, pygame.K_KP1),
+    (pygame.K_2, pygame.K_KP2),
+    (pygame.K_3, pygame.K_KP3),
+)
 
 TABLE_RECT = pygame.Rect(230, 96, 820, 440)
 
@@ -101,9 +117,6 @@ VIRA_CENTER = (330, 365)
 BANNER_RECT = pygame.Rect(0, 0, 260, 56)
 BANNER_SEPARATOR = ' · '
 BANNER_RECT.center = (640, 365)
-
-# retrato de cada jogador, quando o `player_id` não é o nome do arquivo
-PORTRAIT_BY_PLAYER: dict[str, str] = {'ovudo_dumpty': 'ovudo'}
 
 TEAM_NAMES: dict[TeamId, str] = {TeamId.TEAM_A: 'Dupla A', TeamId.TEAM_B: 'Dupla B'}
 TRICK_LABELS: dict[TrickOutcome, tuple[str, ColorRGB]] = {
@@ -195,11 +208,28 @@ def _hand_result_message(previous: MatchState, current: MatchState) -> str | Non
     return 'Mão empatada'
 
 
+@dataclass(frozen=True, slots=True)
+class Control:
+    """Botão clicável e atalhos de teclado disponíveis no contexto atual."""
+
+    label: str
+    keys: tuple[int, ...]
+    action: Callable[[], object]
+    enabled: bool = True
+
+
+def _resolve_table_id(raw_table_id: object, fallback: str = DEFAULT_TABLE_ID) -> str:
+    """Retorna um `table_id` válido do catálogo ou aplica fallback seguro."""
+    if isinstance(raw_table_id, str) and raw_table_id in TABLE_CONFIGS:
+        return raw_table_id
+    return fallback
+
+
 class TrucoScene(Scene):
     """Mesa 2v2: Gartô embaixo, parceiro em cima e rivais nas laterais."""
 
     def __init__(self, manager: SceneManager) -> None:
-        """Prepara fontes, overlay de inventário e assets; a partida inicia em `on_enter`.
+        """Prepara fontes, assets e estado inicial; o motor é gerido em `on_enter`.
 
         Args:
             manager: Gerenciador responsável pelas transições.
@@ -208,16 +238,21 @@ class TrucoScene(Scene):
         if not pygame.font.get_init():
             pygame.font.init()
         self.assets = AssetLoader()
-        self.table_id: str = DEFAULT_TABLE_ID
-        self.engine = PaulistaTrucoEngine(players=build_table_players(DEFAULT_TABLE_ID))
-        self.table_title = get_table_config(DEFAULT_TABLE_ID).title
         self.inventory_overlay = InventoryOverlay(self.game_state, assets=self.assets)
-        self.inventory_button_rect: pygame.Rect = INVENTORY_BUTTON_RECT.copy()
+        self.engine: TrucoEngine = PaulistaTrucoEngine(
+            players=build_table_players(DEFAULT_TABLE_ID)
+        )
+        self._table_id: str = DEFAULT_TABLE_ID
+        self.table_title = get_table_config(DEFAULT_TABLE_ID).title
         self.last_effect_result: EffectResult | None = None
         self._effect_banner: str | None = None
-        self._effect_banner_timer: float = 0.0
+        self._effect_banner_timer = 0.0
         self.trick_result: TrickResult | None = None
         self._trick_timer = 0.0
+        self._bot_timer = 0.0
+        self._auto_signature: tuple[MatchPhase, str, int, int, int | None] | None = None
+        self._mouse_pos: tuple[int, int] = (-1, -1)
+        self._selected_card = 0
         self._last_state: MatchState = self.engine.get_state()
         self._portraits: dict[str, pygame.Surface] = {}
         self._font_title = pygame.font.SysFont('arial', 20, bold=True)
@@ -228,31 +263,59 @@ class TrucoScene(Scene):
         self._font_initials = pygame.font.SysFont('arial', 24, bold=True)
 
     @property
+    def table_id(self) -> str:
+        """Retorna o identificador da mesa atualmente configurada."""
+        return self._table_id
+
+    @property
     def showing_trick_result(self) -> bool:
         """Indica se o aviso de fim de vaza/mão ainda está na tela."""
         return self.trick_result is not None
 
     def on_enter(self, context: SceneContext | None = None) -> None:
-        """Inicia a partida da mesa indicada em `context['table_id']`.
+        """Inicia ou preserva a partida conforme o contexto recebido na transição.
 
         Args:
-            context: Pode conter `table_id` (`mesa_1`, `mesa_2`, `mesa_3` ou `boss_ovudo`).
+            context: Pode conter `table_id` e/ou `engine` (`TrucoEngine`). Quando
+                omitido ou vazio durante partida ativa (ex.: volta do inventário),
+                preserva o motor e o placar em andamento.
+
+        Raises:
+            TypeError: Se `context['engine']` não implementar `TrucoEngine`.
         """
         context = context or {}
-        table_id = context.get('table_id', DEFAULT_TABLE_ID)
-        if not isinstance(table_id, str) or table_id not in TABLE_CONFIGS:
-            table_id = DEFAULT_TABLE_ID
-        self.table_id = table_id
-        self.table_title = get_table_config(table_id).title
-        self.engine = PaulistaTrucoEngine(players=build_table_players(table_id))
         self.inventory_overlay.close()
-        self.last_effect_result = None
-        self._effect_banner = None
-        self._effect_banner_timer = 0.0
-        # as mesas repetem ids (rival_1, rival_2): retratos da mesa anterior não valem aqui
-        self._portraits.clear()
-        self.trick_result = None
-        self._trick_timer = 0.0
+        raw_engine = context.get('engine')
+        has_table_id = 'table_id' in context
+
+        if raw_engine is not None:
+            if not isinstance(raw_engine, TrucoEngine):
+                raise TypeError('A mesa precisa de um TrucoEngine.')
+            if has_table_id:
+                self._table_id = _resolve_table_id(context.get('table_id'))
+                self.table_title = get_table_config(self._table_id).title
+            if raw_engine is not self.engine:
+                self.engine = raw_engine
+                self._reset_match_view()
+            else:
+                self._bot_timer = 0.0
+                self._auto_signature = None
+                self._last_state = self.engine.get_state()
+            return
+
+        if has_table_id or self.engine.get_state().is_finished:
+            table_id = (
+                _resolve_table_id(context.get('table_id')) if has_table_id else self._table_id
+            )
+            self._table_id = table_id
+            self.table_title = get_table_config(table_id).title
+            self.engine = PaulistaTrucoEngine(players=build_table_players(table_id))
+            self._reset_match_view()
+            return
+
+        # Retorno de outra cena (ex.: inventário) mantém a partida ativa em memória
+        self._bot_timer = 0.0
+        self._auto_signature = None
         self._last_state = self.engine.get_state()
 
     def on_exit(self) -> None:
@@ -261,13 +324,239 @@ class TrucoScene(Scene):
         self._effect_banner = None
         self._effect_banner_timer = 0.0
 
+    def _reset_match_view(self) -> None:
+        """Limpa caches visuais e temporizadores ao iniciar ou trocar de motor."""
+        # as mesas repetem ids (rival_1, rival_2): retratos da mesa anterior não valem aqui
+        self._portraits.clear()
+        self.last_effect_result = None
+        self._effect_banner = None
+        self._effect_banner_timer = 0.0
+        self.trick_result = None
+        self._trick_timer = 0.0
+        self._bot_timer = 0.0
+        self._auto_signature = None
+        self._selected_card = 0
+        self._last_state = self.engine.get_state()
+
+    def _sync_trick_result(self) -> None:
+        """Detecta transição de vaza/mão desde o último estado observado."""
+        state = self.engine.get_state()
+        if state is not self._last_state:
+            result = detect_trick_result(self._last_state, state)
+            if result is not None:
+                self.trick_result = result
+                self._trick_timer = TRICK_RESULT_SECONDS
+            self._last_state = state
+
+    def _can_human_play(self, state: MatchState) -> bool:
+        """Indica se o humano pode selecionar ou jogar uma carta agora."""
+        human = state.human_player
+        return (
+            not self.showing_trick_result
+            and state.phase is MatchPhase.PLAYING
+            and human is not None
+            and state.current_player == human
+            and len(human.hand) > 0
+        )
+
+    def _human_card_rects(self, count: int) -> list[pygame.Rect]:
+        """Calcula os retângulos-base das cartas da mão do Gartô."""
+        step = HAND_CARD_SIZE[0] + 8
+        cx, cy = HAND_CENTERS[SeatPosition.BOTTOM]
+        rects: list[pygame.Rect] = []
+        for index in range(count):
+            rect = pygame.Rect((0, 0), HAND_CARD_SIZE)
+            rect.center = (cx + round((index - (count - 1) / 2) * step), cy)
+            rects.append(rect)
+        return rects
+
+    def _control_rect(self, index: int) -> pygame.Rect:
+        """Retorna a área clicável do botão contextual de índice informado."""
+        return pygame.Rect(
+            CONTROL_X,
+            CONTROL_Y + CONTROL_STEP * index,
+            CONTROL_WIDTH,
+            CONTROL_HEIGHT,
+        )
+
+    def _build_controls(self, state: MatchState) -> list[Control]:
+        """Monta os botões e atalhos válidos para a fase e o turno atuais."""
+        controls: list[Control] = [
+            Control('[I] Inventário', (pygame.K_i,), self._open_inventory, enabled=True),
+        ]
+        human = state.human_player
+        if human is None:
+            return controls
+
+        phase, hand = state.phase, state.round_state
+        if phase is MatchPhase.MATCH_FINISHED:
+            controls.append(
+                Control(
+                    '[Enter] Voltar ao bar',
+                    CONFIRM_KEYS,
+                    self._return_to_bar,
+                    enabled=not self.showing_trick_result,
+                )
+            )
+        elif phase is MatchPhase.HAND_FINISHED and not self.showing_trick_result:
+            controls.append(
+                Control(
+                    '[Enter] Próxima mão',
+                    CONFIRM_KEYS,
+                    self._start_next_hand,
+                    enabled=True,
+                )
+            )
+        elif phase is MatchPhase.PLAYING:
+            bet = hand.bet
+            if bet.current_value < BET_LADDER[-1]:
+                next_value = BET_LADDER[BET_LADDER.index(bet.current_value) + 1]
+                can_raise = (
+                    state.current_player == human
+                    and not self.showing_trick_result
+                    and not (hand.is_hand_of_eleven or hand.is_iron_hand)
+                    and bet.requester_team is not human.team
+                )
+                controls.append(
+                    Control(
+                        f'[T] {BET_LABELS[next_value]}',
+                        (pygame.K_t,),
+                        partial(self._request_truco, human.player_id),
+                        enabled=can_raise,
+                    )
+                )
+            else:
+                controls.append(
+                    Control(
+                        '[T] Aposta máxima (12)',
+                        (pygame.K_t,),
+                        partial(self._request_truco, human.player_id),
+                        enabled=False,
+                    )
+                )
+        elif (
+            phase is MatchPhase.AWAITING_TRUCO_RESPONSE
+            and hand.bet.requester_team is not human.team
+        ):
+            active = not self.showing_trick_result
+            pending = hand.bet.pending_value
+            can_subir = active and pending is not None and pending < BET_LADDER[-1]
+            if pending is not None and pending < BET_LADDER[-1]:
+                subir_label = f'[S] Subir ({BET_LADDER[BET_LADDER.index(pending) + 1]})'
+            else:
+                subir_label = '[S] Subir (máx)'
+            controls.extend(
+                (
+                    Control(
+                        '[A] Aceitar',
+                        (pygame.K_a,),
+                        partial(self._respond_truco, human.player_id, TrucoResponse.ACCEPT),
+                        enabled=active,
+                    ),
+                    Control(
+                        subir_label,
+                        (pygame.K_s,),
+                        partial(self._respond_truco, human.player_id, TrucoResponse.RAISE),
+                        enabled=can_subir,
+                    ),
+                    Control(
+                        '[C] Correr',
+                        (pygame.K_c,),
+                        partial(self._respond_truco, human.player_id, TrucoResponse.FOLD),
+                        enabled=active,
+                    ),
+                )
+            )
+        elif (
+            phase is MatchPhase.AWAITING_HAND_OF_ELEVEN
+            and state.scores.for_team(human.team) == WINNING_SCORE - 1
+        ):
+            active = not self.showing_trick_result
+            controls.extend(
+                (
+                    Control(
+                        '[A / Enter] Jogar (3 pts)',
+                        (pygame.K_a, *CONFIRM_KEYS),
+                        partial(self._respond_hand_of_eleven, human.player_id, True),
+                        enabled=active,
+                    ),
+                    Control(
+                        '[C] Correr (ceder 1)',
+                        (pygame.K_c,),
+                        partial(self._respond_hand_of_eleven, human.player_id, False),
+                        enabled=active,
+                    ),
+                )
+            )
+        return controls
+
+    def _open_inventory(self) -> None:
+        """Abre o overlay modal de inventário preservando a partida atual em memória."""
+        self.inventory_overlay.open()
+
+    def _return_to_bar(self) -> None:
+        """Retorna ao mapa do bar informando a mesa e o resultado da partida."""
+        state = self.engine.get_state()
+        self.manager.change_scene(
+            SceneState.BAR_MAP,
+            {
+                'table_id': self._table_id,
+                'won': state.winner_team is TeamId.TEAM_A,
+            },
+        )
+
+    def _start_next_hand(self) -> None:
+        """Inicia a próxima mão no motor e sincroniza a visualização."""
+        self.engine.start_hand()
+        self._selected_card = 0
+        self._bot_timer = 0.0
+        self._sync_trick_result()
+
+    def _play_human_card(self, human: PlayerState, card_index: int) -> None:
+        """Executa a jogada de uma carta do Gartô no motor."""
+        self.engine.play_card(human.player_id, card_index)
+        self._selected_card = 0
+        self._sync_trick_result()
+
+    def _request_truco(self, player_id: str) -> None:
+        """Solicita aumento de aposta em nome do jogador humano."""
+        self.engine.request_truco(player_id)
+        self._sync_trick_result()
+
+    def _respond_truco(self, player_id: str, response: TrucoResponse) -> None:
+        """Responde a um pedido de aumento da dupla adversária."""
+        self.engine.respond_truco(player_id, response)
+        self._sync_trick_result()
+
+    def _respond_hand_of_eleven(self, player_id: str, accept: bool) -> None:
+        """Processa a decisão do humano na Mão de 11."""
+        self.engine.respond_hand_of_eleven(player_id, accept)
+        self._selected_card = 0
+        self._sync_trick_result()
+
+    def _needs_auto_step(self, state: MatchState) -> bool:
+        """Indica se o turno/fase atual deve avançar automaticamente."""
+        hand = state.round_state
+        return (
+            state.phase in (MatchPhase.WAITING_START, MatchPhase.HAND_FINISHED)
+            or (state.phase is MatchPhase.PLAYING and not state.current_player.is_human)
+            or (
+                state.phase is MatchPhase.AWAITING_TRUCO_RESPONSE
+                and hand.bet.requester_team is TeamId.TEAM_A
+            )
+            or (
+                state.phase is MatchPhase.AWAITING_HAND_OF_ELEVEN
+                and state.scores.team_b == WINNING_SCORE - 1
+            )
+        )
+
     def handle_events(self, events: list[pygame.event.Event]) -> None:
-        """Processa overlay de inventário (I/ESC/botão) e retorno com `Esc`.
+        """Processa overlay de inventário, ações contextuais e jogadas de carta.
 
         Args:
             events: Eventos do quadro atual.
         """
-        allow_items = self.table_id == BOSS_TABLE_ID
+        allow_items = self._table_id == BOSS_TABLE_ID
         for event in events:
             if self.inventory_overlay.handle_event(
                 event,
@@ -277,21 +566,42 @@ class TrucoScene(Scene):
                 effect_result = self.inventory_overlay.pop_effect_result()
                 if effect_result is not None and effect_result.success:
                     self._on_item_activated(effect_result)
+                    self._sync_trick_result()
                 continue
 
-            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                if self.inventory_button_rect.collidepoint(event.pos):
-                    self.inventory_overlay.open()
-                    continue
+            if event.type == pygame.MOUSEMOTION:
+                self._mouse_pos = event.pos
+                state = self.engine.get_state()
+                if self._can_human_play(state) and state.human_player is not None:
+                    for index, rect in enumerate(
+                        self._human_card_rects(len(state.human_player.hand))
+                    ):
+                        hit_rect = rect.union(rect.move(0, -CARD_HOVER_LIFT))
+                        if hit_rect.collidepoint(event.pos):
+                            self._selected_card = index
+                            break
+                continue
 
-            is_escape = event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE
-            if is_escape and self.manager.previous_state is not None:
-                # a cutscene não pode ser reaberta sem `dialogue_id`: volta direto ao mapa
-                if self.manager.previous_state is SceneState.CUTSCENE:
-                    self.manager.change_scene(SceneState.BAR_MAP)
-                else:
-                    self.manager.go_back()
-                return
+            clicked = event.type == pygame.MOUSEBUTTONDOWN and event.button == 1
+            key = event.key if event.type == pygame.KEYDOWN else None
+            if not clicked and key is None:
+                continue
+
+            state = self.engine.get_state()
+            for index, control in enumerate(self._build_controls(state)):
+                if not control.enabled:
+                    continue
+                if key in control.keys or (
+                    clicked and self._control_rect(index).collidepoint(event.pos)
+                ):
+                    control.action()
+                    if self.manager.current_scene is not self:
+                        return
+                    self._sync_trick_result()
+                    break
+            else:
+                if self._can_human_play(state) and state.human_player is not None:
+                    self._handle_card_input(event, state.human_player, key, clicked)
 
     def _on_item_activated(self, result: EffectResult) -> None:
         """Registra o resultado, exibe o banner do superpoder e dispara SFX."""
@@ -301,10 +611,38 @@ class TrucoScene(Scene):
         self.inventory_overlay.close()
         audio = getattr(self.manager, 'audio', None)
         if audio is not None and hasattr(audio, 'play_sfx'):
-            audio.play_sfx('powerup')
+            audio.play_sfx('collect')
+
+    def _handle_card_input(
+        self,
+        event: pygame.event.Event,
+        human: PlayerState,
+        key: int | None,
+        clicked: bool,
+    ) -> None:
+        """Processa seleção e jogada das cartas da mão do Gartô."""
+        count = len(human.hand)
+        if key in (pygame.K_LEFT, pygame.K_RIGHT):
+            delta = -1 if key == pygame.K_LEFT else 1
+            self._selected_card = (self._selected_card + delta) % count
+            return
+        if key in (*CONFIRM_KEYS, pygame.K_SPACE):
+            self._play_human_card(human, min(self._selected_card, count - 1))
+            return
+        if key is not None:
+            for index, hotkey_pair in enumerate(CARD_HOTKEYS):
+                if key in hotkey_pair and index < count:
+                    self._play_human_card(human, index)
+                    return
+        if clicked:
+            for index, rect in enumerate(self._human_card_rects(count)):
+                hit_rect = rect.union(rect.move(0, -CARD_HOVER_LIFT))
+                if hit_rect.collidepoint(event.pos):
+                    self._play_human_card(human, index)
+                    return
 
     def update(self, dt: float) -> None:
-        """Detecta o fim de vaza/mão e controla temporizadores quando o modal está fechado.
+        """Gerencia o banner de vaza e orquestra turnos e decisões dos bots.
 
         Args:
             dt: Tempo decorrido desde o último quadro, em segundos.
@@ -318,23 +656,48 @@ class TrucoScene(Scene):
                 self._effect_banner = None
                 self._effect_banner_timer = 0.0
 
-        state = self.engine.get_state()
-        if state is not self._last_state:
-            result = detect_trick_result(self._last_state, state)
-            if result is not None:
-                self.trick_result = result
-                self._trick_timer = TRICK_RESULT_SECONDS
-            self._last_state = state
-
+        self._sync_trick_result()
         if self.trick_result is not None:
             self._trick_timer -= dt
             if self._trick_timer <= 0:
                 self.trick_result = None
+                self._trick_timer = 0.0
+            self._bot_timer = 0.0
+            self._auto_signature = None
+            return
+
+        state = self.engine.get_state()
+        if not self._needs_auto_step(state):
+            self._bot_timer = 0.0
+            self._auto_signature = None
+            return
+
+        signature = (
+            state.phase,
+            state.current_turn_player_id,
+            state.round_state.hand_number,
+            len(state.round_state.table_cards),
+            state.round_state.bet.pending_value,
+        )
+        if signature != self._auto_signature:
+            self._auto_signature = signature
+            self._bot_timer = 0.0
+
+        self._bot_timer += dt
+        if self._bot_timer < BOT_ACTION_DELAY:
+            return
+        self._bot_timer = 0.0
+
+        if state.phase in (MatchPhase.WAITING_START, MatchPhase.HAND_FINISHED):
+            self._start_next_hand()
+        else:
+            self.engine.step_bot_turn()
+            self._sync_trick_result()
 
     # --- desenho -------------------------------------------------------------------
 
     def draw(self, surface: pygame.Surface) -> None:
-        """Desenha mesa, mãos, vaza, vira/manilha, placar, avisos e overlay.
+        """Desenha mesa, mãos, vaza, vira/manilha, placar, vazas, aposta e avisos.
 
         Args:
             surface: Superfície principal (1280x720).
@@ -352,15 +715,15 @@ class TrucoScene(Scene):
             self._draw_player(surface, state, player)
         self._draw_table_cards(surface, state)
         self._draw_status(surface, state)
+        self._draw_controls(surface, state)
         if self.trick_result is not None:
             self._draw_banner(surface, self.trick_result.message)
         elif self._effect_banner is not None:
             self._draw_banner(surface, self._effect_banner)
-
         self.inventory_overlay.draw(surface)
 
     def _draw_hud(self, surface: pygame.Surface, state: MatchState) -> None:
-        """Faixa superior: mesa, placar, histórico das 3 vazas, inventário e aposta."""
+        """Faixa superior: mesa, placar, histórico das 3 vazas e valor da aposta."""
         hud = pygame.Rect(0, 0, SCREEN_WIDTH, HUD_HEIGHT)
         pygame.draw.rect(surface, COLOR_HUD_BG, hud)
         pygame.draw.line(surface, COLOR_HUD_BORDER, hud.bottomleft, hud.bottomright, 2)
@@ -371,27 +734,15 @@ class TrucoScene(Scene):
         self._text(surface, score, self._font_score, COLOR_TEXT, center=(640, 28))
 
         winners = state.round_state.trick_winners
-        self._text(surface, 'Vazas', self._font_small, COLOR_TEXT_MUTED, midright=(860, 28))
+        self._text(surface, 'Vazas', self._font_small, COLOR_TEXT_MUTED, midright=(920, 28))
         for index in range(3):
-            center = (882 + index * 30, 28)
+            center = (944 + index * 32, 28)
             if index < len(winners):
                 label, color = TRICK_LABELS[winners[index]]
                 pygame.draw.circle(surface, color, center, 13)
                 self._text(surface, label, self._font_small, COLOR_SHADOW, center=center)
             else:
                 pygame.draw.circle(surface, COLOR_TRUCO_EMPTY_SLOT, center, 13, 2)
-
-        is_btn_hovered = self.inventory_button_rect.collidepoint(pygame.mouse.get_pos())
-        btn_color = COLOR_HUD_BUTTON_HOVER if is_btn_hovered else COLOR_HUD_BUTTON
-        pygame.draw.rect(surface, btn_color, self.inventory_button_rect, border_radius=6)
-        pygame.draw.rect(surface, COLOR_HUD_BORDER, self.inventory_button_rect, 2, border_radius=6)
-        self._text(
-            surface,
-            '[I] Inventário',
-            self._font_small,
-            COLOR_TEXT,
-            center=self.inventory_button_rect.center,
-        )
 
         bet = state.round_state.bet
         if bet.awaiting_response and bet.pending_value is not None:
@@ -435,9 +786,13 @@ class TrucoScene(Scene):
         self._text(surface, player.name, self._font_name, name_color, midtop=name_pos)
 
         face_up = [self._is_face_up(state, player, card) for card in player.hand]
-        size = HAND_CARD_SIZE if player.is_human else BOT_CARD_SIZE
+        if player.is_human:
+            self._draw_human_hand(surface, state, player, face_up)
+            return
+
+        size = BOT_CARD_SIZE
         any_open = any(face_up)
-        step = size[0] + 8 if player.is_human or any_open else size[0] // 2
+        step = size[0] + 8 if any_open else size[0] // 2
         cx, cy = HAND_CENTERS[player.seat]
         count = len(player.hand)
         for index, (card, is_open) in enumerate(zip(player.hand, face_up, strict=True)):
@@ -448,6 +803,63 @@ class TrucoScene(Scene):
                 surface.blit(self.assets.card(card, manilha=manilha, size=size), rect)
             else:
                 surface.blit(self.assets.card_back(size=size), rect)
+
+    def _draw_human_hand(
+        self,
+        surface: pygame.Surface,
+        state: MatchState,
+        player: PlayerState,
+        face_up: list[bool],
+    ) -> None:
+        """Desenha as cartas do Gartô com destaque de seleção/hover e atalhos 1-3."""
+        count = len(player.hand)
+        if count == 0:
+            return
+        rects = self._human_card_rects(count)
+        interactive = self._can_human_play(state)
+        selected = min(self._selected_card, count - 1)
+
+        for index, (card, is_open, rect) in enumerate(
+            zip(player.hand, face_up, rects, strict=True)
+        ):
+            hit_rect = rect.union(rect.move(0, -CARD_HOVER_LIFT))
+            is_active = interactive and (
+                index == selected or hit_rect.collidepoint(self._mouse_pos)
+            )
+            draw_rect = rect.move(0, -CARD_HOVER_LIFT) if is_active else rect
+            if is_open:
+                manilha = card.rank == state.round_state.manilha_rank
+                surface.blit(
+                    self.assets.card(card, manilha=manilha, size=HAND_CARD_SIZE), draw_rect
+                )
+            else:
+                surface.blit(self.assets.card_back(size=HAND_CARD_SIZE), draw_rect)
+
+            if is_active:
+                pygame.draw.rect(
+                    surface,
+                    COLOR_TEXT_HIGHLIGHT,
+                    draw_rect.inflate(6, 6),
+                    3,
+                    border_radius=8,
+                )
+            if interactive:
+                badge = pygame.Rect(draw_rect.left + 4, draw_rect.top + 4, 20, 20)
+                pygame.draw.rect(surface, COLOR_HUD_BG, badge, border_radius=4)
+                pygame.draw.rect(
+                    surface,
+                    COLOR_TEXT_HIGHLIGHT if is_active else COLOR_HUD_BORDER,
+                    badge,
+                    1,
+                    border_radius=4,
+                )
+                self._text(
+                    surface,
+                    str(index + 1),
+                    self._font_small,
+                    COLOR_TEXT_HIGHLIGHT if is_active else COLOR_TEXT,
+                    center=badge.center,
+                )
 
     def _is_face_up(self, state: MatchState, player: PlayerState, card: Card) -> bool:
         """Decide se a carta aparece aberta para quem está jogando (o Gartô)."""
@@ -490,6 +902,8 @@ class TrucoScene(Scene):
             text = f'Aguardando resposta ao pedido de {hand.bet.pending_value}'
         elif state.phase is MatchPhase.HAND_FINISHED:
             text = 'Fim da mão'
+        elif self._can_human_play(state):
+            text = 'Sua vez · Clique na carta, use 1-3 ou Setas + Enter'
         elif state.phase is MatchPhase.PLAYING:
             text = f'Vez de {state.current_player.name}'
         else:
@@ -498,8 +912,29 @@ class TrucoScene(Scene):
             text = f'Mão de Ferro (11 x 11): cartas no escuro · {text}'
         self._text(surface, text, self._font_name, COLOR_TEXT_HIGHLIGHT, center=(640, 706))
 
+    def _draw_controls(self, surface: pygame.Surface, state: MatchState) -> None:
+        """Desenha os botões contextuais no canto inferior direito."""
+        for index, control in enumerate(self._build_controls(state)):
+            rect = self._control_rect(index)
+            hovered = control.enabled and rect.collidepoint(self._mouse_pos)
+            if hovered:
+                bg = COLOR_HUD_BUTTON_HOVER
+                border = COLOR_TEXT_HIGHLIGHT
+                fg = COLOR_TEXT_HIGHLIGHT
+            elif control.enabled:
+                bg = COLOR_HUD_BUTTON
+                border = COLOR_HUD_BORDER
+                fg = COLOR_TEXT
+            else:
+                bg = COLOR_HUD_BG
+                border = COLOR_TRUCO_EMPTY_SLOT
+                fg = COLOR_TRUCO_EMPTY_SLOT
+            pygame.draw.rect(surface, bg, rect, border_radius=8)
+            pygame.draw.rect(surface, border, rect, width=2 if hovered else 1, border_radius=8)
+            self._text(surface, control.label, self._font_small, fg, center=rect.center)
+
     def _draw_banner(self, surface: pygame.Surface, message: str) -> None:
-        """Aviso curto no centro da mesa com quem levou a vaza/mão ou poder ativado.
+        """Aviso curto no centro da mesa com quem levou a vaza/mão.
 
         Fim de vaza e fim de mão juntos (`'... · ...'`) vão em duas linhas, para o aviso
         caber entre as cartas jogadas pelos rivais nas laterais.
@@ -525,9 +960,8 @@ class TrucoScene(Scene):
     def _portrait(self, player: PlayerState) -> pygame.Surface:
         """Retrato do `AssetLoader` ou, sem arte, um avatar com as iniciais."""
         if player.player_id not in self._portraits:
-            name = PORTRAIT_BY_PLAYER.get(player.player_id, player.player_id)
-            if self.assets.has_image(PORTRAITS, name):
-                image = self.assets.portrait(name, size=PORTRAIT_SIZE)
+            if self.assets.has_image(PORTRAITS, player.player_id):
+                image = self.assets.portrait(player.player_id, size=PORTRAIT_SIZE)
             else:
                 image = pygame.Surface(PORTRAIT_SIZE)
                 image.fill(speaker_color(player.name))

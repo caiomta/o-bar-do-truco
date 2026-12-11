@@ -9,6 +9,7 @@ from data.items import PRELIMINARY_TABLES
 from scenes.manager import Scene, SceneContext, SceneManager, SceneState
 from ui.assets_loader import AssetLoader
 from ui.inventory_overlay import InventoryOverlay
+from ui.pixel_art import COIN_BY_TABLE
 from ui.theme import (
     COLOR_BOSS,
     COLOR_BOSS_LOCKED,
@@ -52,6 +53,10 @@ FEEDBACK_DURATION = 2.5
 REQUIRED_BOSS_COINS = len(PRELIMINARY_TABLES)
 
 HUD_BAR_HEIGHT = TILE_SIZE
+HUD_MARGIN_X = 20
+HUD_COIN_SIZE = 28
+HUD_COIN_GAP = 4
+HUD_PENDING_COIN_ALPHA = 90
 
 _COLOR_OUTSIDE_MAP = (20, 16, 14)
 
@@ -328,10 +333,33 @@ class BarMapScene(Scene):
         self.hud_font = pygame.font.SysFont('arial', 18, bold=True)
         self.hud_items_font = pygame.font.SysFont('arial', 15, bold=True)
         self.assets = AssetLoader()
+        self.coin_icons = self._build_coin_icons()
         self.inventory_overlay = InventoryOverlay(self.game_state, assets=self.assets)
         self.floor = self._build_floor()
         self._build_map()
         self._sync_interactable_visuals()
+
+    def _build_coin_icons(self) -> dict[int, tuple[pygame.Surface, pygame.Surface]]:
+        """Prepara, por mesa, o ícone da moeda conquistada e a versão apagada (pendente)."""
+        size = (HUD_COIN_SIZE, HUD_COIN_SIZE)
+        icons: dict[int, tuple[pygame.Surface, pygame.Surface]] = {}
+        for table in PRELIMINARY_TABLES:
+            earned = self.assets.item_icon(COIN_BY_TABLE[table], size)
+            pending = pygame.transform.grayscale(earned)
+            pending.set_alpha(HUD_PENDING_COIN_ALPHA)
+            icons[table] = (earned, pending)
+        return icons
+
+    def _draw_coin_icons(self, surface: pygame.Surface) -> int:
+        """Desenha as moedas das mesas na HUD e devolve o `x` onde elas terminam."""
+        x = HUD_MARGIN_X
+        y = (HUD_BAR_HEIGHT - HUD_COIN_SIZE) // 2
+        for table in PRELIMINARY_TABLES:
+            earned, pending = self.coin_icons[table]
+            is_earned = self.game_state.is_table_defeated(table)
+            surface.blit(earned if is_earned else pending, (x, y))
+            x += HUD_COIN_SIZE + HUD_COIN_GAP
+        return x
 
     def _build_floor(self) -> pygame.Surface:
         floor = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
@@ -415,6 +443,7 @@ class BarMapScene(Scene):
         Args:
             context: Dados opcionais da transição recebidos pelo gerenciador.
         """
+        self.inventory_overlay.close()
         self.last_context = dict(context) if context is not None else {}
         won = self.last_context.get('won') is True
         raw_table_id = self.last_context.get('table_id') or self.last_context.get('event_id')
@@ -597,7 +626,8 @@ class BarMapScene(Scene):
             2,
         )
 
-        # Progresso de moedas (esquerda)
+        # Progresso de moedas (esquerda): ícones de bronze, prata e ouro + contador
+        coins_x = self._draw_coin_icons(surface) + HUD_COIN_GAP * 2
         coins_text = f'Moedas: {self.game_state.coins}/{REQUIRED_BOSS_COINS}'
         if self.game_state.is_boss_unlocked:
             coins_text += ' (Boss Liberado!)'
@@ -605,8 +635,8 @@ class BarMapScene(Scene):
         hud_shadow = self.hud_font.render(coins_text, True, COLOR_SHADOW)
         hud_surface = self.hud_font.render(coins_text, True, hud_color)
         coins_y = (HUD_BAR_HEIGHT - hud_surface.get_height()) // 2
-        surface.blit(hud_shadow, (22, coins_y + 2))
-        surface.blit(hud_surface, (20, coins_y))
+        surface.blit(hud_shadow, (coins_x + 2, coins_y + 2))
+        surface.blit(hud_surface, (coins_x, coins_y))
 
         # Contador de coletáveis por tipo (centro)
         items_text = self._format_collectibles_hud()
