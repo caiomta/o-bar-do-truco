@@ -37,7 +37,7 @@ from core.truco.states import (
     TrickOutcome,
     TrucoResponse,
 )
-from data.items import EffectType
+from data.items import ITEMS, EffectType
 from data.tables import TABLE_CONFIGS, build_table_players, get_table_config
 from scenes.dialogue import speaker_color, speaker_initials
 from scenes.manager import Scene, SceneContext, SceneManager, SceneState
@@ -119,11 +119,7 @@ BANNER_RECT = pygame.Rect(0, 0, 260, 56)
 BANNER_SEPARATOR = ' · '
 BANNER_RECT.center = (640, 365)
 
-EFFECT_ITEM_NAMES: dict[EffectType, str] = {
-    EffectType.REVEAL_CARD: 'Óculos de Raio-X',
-    EffectType.CANCEL_TRUCO: 'Cachaça da Casa',
-    EffectType.SWAP_VIRA: 'Baralho Marcado',
-}
+EFFECT_ITEM_NAMES: dict[EffectType, str] = {item.effect_type: item.name for item in ITEMS}
 
 TEAM_NAMES: dict[TeamId, str] = {TeamId.TEAM_A: 'Dupla A', TeamId.TEAM_B: 'Dupla B'}
 TRICK_LABELS: dict[TrickOutcome, tuple[str, ColorRGB]] = {
@@ -613,7 +609,7 @@ class TrucoScene(Scene):
     def _format_effect_banner(self, result: EffectResult) -> str:
         """Formata o banner do superpoder incluindo o nome do item e o resultado."""
         item_name = EFFECT_ITEM_NAMES.get(result.effect_type)
-        prefix = f'{item_name}{BANNER_SEPARATOR}' if item_name else ''
+        prefix = f'{item_name}{BANNER_SEPARATOR}' if item_name is not None else ''
         if prefix and not result.message.startswith(prefix):
             return f'{prefix}{result.message}'
         return result.message

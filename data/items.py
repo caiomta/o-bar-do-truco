@@ -77,7 +77,7 @@ class Item:
         )
 
 
-OFFICIAL_ITEMS: tuple[Item, ...] = (
+ITEMS: tuple[Item, ...] = (
     Item(
         id='xray_glasses',
         name='Óculos de Raio-X',
@@ -101,25 +101,14 @@ OFFICIAL_ITEMS: tuple[Item, ...] = (
     ),
 )
 
-_PLACEHOLDER_ITEMS: tuple[Item, ...] = OFFICIAL_ITEMS
 
-
-def create_official_items() -> list[Item]:
+def create_items() -> list[Item]:
     """Cria cópias independentes dos três itens oficiais do catálogo.
 
     Returns:
         Lista com os três itens coletáveis oficiais para a campanha e partidas.
     """
-    return [item.clone() for item in OFFICIAL_ITEMS]
-
-
-def create_placeholder_items() -> list[Item]:
-    """Alias de compatibilidade que retorna cópias dos itens oficiais.
-
-    Returns:
-        Lista com os três itens coletáveis do catálogo oficial.
-    """
-    return create_official_items()
+    return [item.clone() for item in ITEMS]
 
 
 def get_table_item(source_table: int) -> Item:
@@ -137,7 +126,7 @@ def get_table_item(source_table: int) -> Item:
     if isinstance(source_table, bool) or source_table not in PRELIMINARY_TABLES:
         raise ValueError(f'Mesa preliminar inválida: {source_table}')
 
-    for item in OFFICIAL_ITEMS:
+    for item in ITEMS:
         if item.source_table == source_table:
             return item.clone()
 

@@ -44,6 +44,27 @@ class PaulistaDeck:
             raise ValueError('Cannot draw vira from an empty deck.')
         return self._cards.pop()
 
+    def draw_vira_excluding_rank(self, excluded_rank: CardRank | None) -> Card:
+        """Retira e retorna uma vira com valor diferente da anterior, definindo a manilha da mão.
+
+        Args:
+            excluded_rank: Valor da vira anterior.
+
+        Returns:
+            A carta vira sorteada do baralho.
+
+        Raises:
+            ValueError: Se não houver carta com valor diferente no baralho.
+        """
+        if not self._cards:
+            raise ValueError('Cannot draw vira from an empty deck.')
+        if excluded_rank is None:
+            return self.draw_vira()
+        for _ in range(self.remaining_count):
+            if (candidate := self._cards.pop()).rank is not excluded_rank:
+                return candidate
+        raise ValueError('No cards with a different rank in the deck.')
+
     def deal(
         self,
         player_count: int = 4,
