@@ -18,7 +18,7 @@ class EndScreenScene(OptionsScene):
         super().on_enter(context)
         if self.manager.current_state is SceneState.VICTORY:
             self.title = 'Vitória'
-            self.lines = ('O Perdão Limpo - Dívida de R$ 5.000 Rasgada!',)
+            self.lines = ('O Perdão Limpo - Dívida de R$ 5.000 perdoada!',)
         else:
             self.title = 'Derrota'
             self.lines = ('O Cafajeste de Quinta Categoria - Fim da Linha no Balcão',)

@@ -1,6 +1,6 @@
 # Game Design Document (GDD): O Bar do Truco
 
-> Documento vivo. Os trechos marcados com ⏳ dependem de issues ainda abertas e serão atualizados quando elas forem concluídas.
+> Documento de design do jogo, atualizado com o que foi entregue na `main`.
 
 ## 1. Visão geral
 
@@ -28,7 +28,7 @@ Agora a ex-esposa quer reatar, e Gartô não tem coragem de recomeçar carregand
 
 Mesa já vencida não pode ser jogada de novo. A mesa do Ovudo fica trancada até Gartô ter as 3 moedas.
 
-⏳ A costura completa do loop (mapa → diálogo → mesa → recompensa → bar) é a **#27** (@caiomta). A ligação mapa → diálogo → mesa está na **PR #59**, aguardando aprovação.
+Perder qualquer partida leva direto ao final da derrota (#23, PR #88). Nas telas finais, **Jogar Novamente** zera o progresso e devolve Gartô ao início do bar.
 
 ---
 
@@ -44,10 +44,9 @@ O rascunho inicial previa "cada um por si" com 4 jogadores. A equipe trocou para
 * **Mão de Ferro:** quando as duas duplas têm 11 pontos, todos jogam sem ver as próprias cartas.
 * **Sinais:** Gartô pode mandar sinais ao parceiro para combinar a jogada.
 
-⏳ Pendências desta seção:
-* controles de jogada, turnos dos bots e apostas: **#20** (@willianabeatriz), na PR #67;
-* sinais para o parceiro e reações dos bots: **#21** (@willianabeatriz), na PR #65;
-* IA do parceiro e sistema de sinais: **#12** (@caiomta).
+Os sinais disponíveis são **Faz a primeira!**, **Segura / Tô fraco**, **Pode trucar!** e **Tenho manilha!** (teclas `F1` a `F4` ou clique no painel). O parceiro responde ao sinal e leva o sinal em conta nas próximas jogadas.
+
+Entregue em: motor e apostas (#10, #11), controles e turnos (#20), IA do parceiro e sinais no motor (#12), interface de sinais e reações dos bots (#21).
 
 ---
 
@@ -62,21 +61,22 @@ Os adversários são caricaturas inspiradas na cultura pop e em pessoas da equip
 | Mesa 3 | Tsuneide | Seu Madrugada e Tirion Lannistrago |
 | Desafio final | Caio | Sr. Ovudo Dumpty e Deadpinga |
 
-⏳ Este elenco é a **proposta** dos diálogos da **PR #59** (aguardando aprovação). O elenco definitivo nas partidas (`data/tables.py`) é a **#24** (@jva2-cyber). Hoje as mesas ainda usam nomes provisórios.
+O elenco está configurado em `data/tables.py` (#24).
 
 ### Estilos de jogo dos bots
 
 * **Agressivo:** pede truco cedo, mesmo com cartas baixas.
 * **Calculista:** só aposta com manilha na mão, mas entrega sinais quando está nervoso.
 * **Caótico:** imprevisível por causa da bebida; joga cartas altas sem critério.
+* **Chefe:** o Sr. Ovudo Dumpty, com comportamento próprio de Boss.
 
-⏳ A IA dos adversários (bebedeira, arquétipos e blefe) é a **#13** (@0guruzet).
+Cada bot tem um **nível de bebedeira** que deixa as decisões mais imprevisíveis e aumenta o blefe. Na mesa, uma etiqueta acima do retrato mostra o arquétipo e a bebedeira, e balões mostram falas e "tiques" que podem denunciar um blefe (#13, #21).
 
 ---
 
 ## 5. Itens especiais
 
-Cada mesa preliminar dá um item. Os itens são guardados no inventário e usados na mesa de truco.
+Cada mesa preliminar dá um item. Os itens são guardados no inventário e usados na partida contra o Sr. Ovudo Dumpty.
 
 | Item | Mesa de origem | Efeito |
 |------|----------------|--------|
@@ -84,10 +84,7 @@ Cada mesa preliminar dá um item. Os itens são guardados no inventário e usado
 | Cachaça da Casa | Mesa 2 | Anula um pedido de aumento de truco feito pelos adversários. |
 | Baralho Marcado | Mesa 3 | Troca a vira da rodada atual, mudando a manilha. |
 
-⏳ Pendências desta seção:
-* efeitos protótipo no motor: **#14** (@0guruzet);
-* poderes definitivos na mesa do Boss: **#25** (@0guruzet);
-* overlay do inventário: **#18** (@0guruzet), na PR #68.
+O inventário (tecla `I`) mostra moedas, a quantidade de cada tipo de item e permite usar os itens na mesa do Boss. Entregue em: overlay do inventário (#18), efeitos no motor (#14) e regras finais dos itens (#25).
 
 ---
 
@@ -95,22 +92,17 @@ Cada mesa preliminar dá um item. Os itens são guardados no inventário e usado
 
 ### Final feliz: O Perdão Limpo
 * **Condição:** Gartô vence as 3 mesas e derrota o Sr. Ovudo Dumpty.
-* **Desfecho:** o Ovudo rasga a comanda de R$ 5.000 na frente de todos. Gartô sai de cabeça erguida, pronto para reatar com a esposa de forma honesta.
+* **Desfecho:** o Ovudo perdoa a dívida de R$ 5.000 na frente de todos. Gartô sai de cabeça erguida, pronto para reatar com a esposa de forma honesta.
 
 ### Final da derrota: O Cafajeste de Quinta Categoria
-* **Condição:** Gartô perde uma mesa decisiva ou é derrotado pelo Sr. Ovudo Dumpty.
+* **Condição:** Gartô perde qualquer partida, numa mesa preliminar ou contra o Sr. Ovudo Dumpty.
 * **Desfecho:** ainda devendo os R$ 5.000, a verdade vem à tona. A esposa desiste de vez e o deixa sozinho no balcão com a conta.
 
-⏳ Pendências desta seção:
-* roteiros dos finais: **#26** (@jva2-cyber e @mfss95), com os diálogos na **PR #59**, aguardando aprovação;
-* batalha final e disparo dos finais: **#28** (@nataliabourbon);
-* gatilho imediato de derrota: **#23** (@caiomta).
-
-As telas de vitória, derrota e reinício (**#22**) já estão no jogo, entregues na **PR #74**.
+Cada final tem uma cutscene própria (`desafio_final_vitoria.json` e `desafio_final_derrota.json`, #26) seguida da tela de vitória ou derrota (#22). A batalha final e o disparo dos finais são a #28; o gatilho imediato de derrota é a #23.
 
 ---
 
 ## 7. Direção de arte e áudio
 
 * **Arte:** pixel art de boteco, com sprites do bar, cartas e retratos dos personagens (concluída na #45).
-* ⏳ **Áudio:** trilha sonora de boteco e efeitos sonoros: **#46** (@jva2-cyber), na **PR #73**, aguardando aprovação.
+* **Áudio:** trilhas para o menu, o bar e o desafio final, efeitos sonoros para cartas, truco, sinais, moedas, itens, vitória e derrota, e tecla `M` para ligar/desligar o som (#46, #79).
