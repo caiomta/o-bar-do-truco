@@ -149,3 +149,13 @@ class TrucoEngine(Protocol):
         Returns:
             Estado atualizado da partida (ou inalterado se aguardar jogador humano).
         """
+
+    def resolve_bot_hand_of_eleven(self, policy: BotPolicy | None = None) -> MatchState:
+        """Resolve automaticamente a Mão de 11 quando a dupla com 11 pontos é de bots.
+
+        Args:
+            policy: Política opcional de decisão para sobrescrever a padrão do motor.
+
+        Returns:
+            Estado atualizado após aceitar ou correr na Mão de 11.
+        """

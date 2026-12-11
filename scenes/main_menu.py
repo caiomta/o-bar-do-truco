@@ -19,6 +19,12 @@ from ui.theme import (
     COLOR_TEXT_MUTED,
 )
 
+LINES_TOP = 200
+LINE_STEP = 30
+BUTTONS_MIN_TOP = 330
+BUTTONS_GAP = 30
+BUTTON_STEP = 82
+
 
 class OptionsScene(Scene):
     """Base para telas com título, linhas de texto e opções navegáveis."""
@@ -57,13 +63,20 @@ class OptionsScene(Scene):
         """
 
     def start_campaign(self) -> None:
-        """Zera o progresso e inicia a campanha pela cutscene de introdução."""
+        """Zera o progresso, reseta o mapa e inicia a campanha pela introdução."""
         self.game_state.reset()
+        self.manager.reset_scene(SceneState.BAR_MAP)
         self.manager.change_scene(SceneState.CUTSCENE, {'dialogue_id': 'introducao'})
 
     def _button_rect(self, index: int) -> pygame.Rect:
-        """Retângulo do botão da opção na posição `index`."""
-        return pygame.Rect(SCREEN_WIDTH // 2 - 230, 330 + index * 82, 460, 64)
+        """Retângulo do botão da opção na posição `index`.
+
+        Os botões começam em `BUTTONS_MIN_TOP` ou logo abaixo da última linha de
+        texto, o que for mais baixo, para nunca sobrepor as instruções.
+        """
+        last_line_bottom = LINES_TOP + LINE_STEP * max(len(self.lines) - 1, 0) + LINE_STEP // 2
+        top = max(BUTTONS_MIN_TOP, last_line_bottom + BUTTONS_GAP)
+        return pygame.Rect(SCREEN_WIDTH // 2 - 230, top + index * BUTTON_STEP, 460, 64)
 
     def handle_events(self, events: list[pygame.event.Event]) -> None:
         """Navega pelas opções com setas e mouse e confirma com Enter ou clique.
@@ -110,7 +123,8 @@ class OptionsScene(Scene):
             width=2,
         )
         for index, line in enumerate(self.lines):
-            self._draw_text(surface, line, self._body_font, 200 + index * 30, COLOR_TEXT_MUTED)
+            y = LINES_TOP + index * LINE_STEP
+            self._draw_text(surface, line, self._body_font, y, COLOR_TEXT_MUTED)
 
         for index, (label, _) in enumerate(self.options):
             rect = self._button_rect(index)
@@ -197,8 +211,12 @@ class MainMenuScene(OptionsScene):
         self.lines = (
             'Vença três mesas para desafiar o Sr. Ovudo Dumpty.',
             'Mapa: ande com WASD ou setas, ou clique no destino.',
-            'Interaja com E, Enter ou clique. Abra o inventário com I.',
+            'Interagir: E, Enter ou clique.',
             'Diálogos: Espaço, Enter ou clique para avançar. Esc para pular.',
+            'Truco: 1 a 3, ou setas + Enter/Espaço, ou clique para jogar a carta.',
+            'Apostas: T pede Truco/6/9/12. A aceita, S sobe e C corre (A e C na Mão de 11).',
+            'Sinais ao parceiro: F1 a F4 ou clique no painel de sinais.',
+            'Inventário: I abre e fecha (Esc também fecha). Som: M liga e desliga.',
         )
         self.options = (('Voltar', self.on_enter),)
         self.selected = 0

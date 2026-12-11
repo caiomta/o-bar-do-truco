@@ -333,6 +333,7 @@ class BarMapScene(Scene):
         self.all_sprites = pygame.sprite.Group()
         self.player: Player | None = None
         self.vip_rope: Interactable | None = None
+        self._spawn_center: tuple[int, int] | None = None
         self.pending_interactable: Interactable | None = None
         self.last_context: SceneContext = {}
         self.feedback_message: str = ''
@@ -429,6 +430,7 @@ class BarMapScene(Scene):
                     self.interactables.add(obj)
                     self.all_sprites.add(obj)
                 elif cell == 'P':
+                    self._spawn_center = (x + TILE_SIZE // 2, y + TILE_SIZE // 2)
                     self.player = Player(x, y)
                     self.player.image = self._sprite_for(cell, self.player.rect.size)
                     self.all_sprites.add(self.player)
@@ -494,6 +496,22 @@ class BarMapScene(Scene):
                 obj.set_color(COLOR_BOSS_LOCKED)
             else:
                 obj.set_color(obj.base_color)
+
+    def reset(self) -> None:
+        """Restaura spawn inicial do jogador, interações pendentes e feedback visual."""
+        self.pending_interactable = None
+        self.last_context = {}
+        self.feedback_message = ''
+        self.feedback_color = COLOR_ERROR
+        self.feedback_timer = 0.0
+        self.inventory_overlay.close()
+
+        if self.player is not None and self._spawn_center is not None:
+            self.player.rect.center = self._spawn_center
+            self.player.pos = pygame.math.Vector2(self.player.rect.topleft)
+            self.player.clear_move_target()
+
+        self._sync_interactable_visuals()
 
     def on_enter(self, context: SceneContext | None = None) -> None:
         """Registra o contexto recebido e sincroniza vitórias retornadas de mesas.
