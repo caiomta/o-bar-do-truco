@@ -395,7 +395,9 @@ class TrucoScene(Scene):
         if phase is MatchPhase.MATCH_FINISHED:
             controls.append(
                 Control(
-                    '[Enter] Voltar ao bar',
+                    '[Enter] Continuar'
+                    if self._table_id == BOSS_TABLE_ID
+                    else '[Enter] Voltar ao bar',
                     CONFIRM_KEYS,
                     self._return_to_bar,
                     enabled=not self.showing_trick_result,
@@ -498,8 +500,17 @@ class TrucoScene(Scene):
         self.inventory_overlay.open()
 
     def _return_to_bar(self) -> None:
-        """Retorna ao mapa do bar informando a mesa e o resultado da partida."""
+        """Retorna ao mapa do bar informando a mesa e o resultado da partida.
+
+        Na mesa do Boss não há volta ao bar: o resultado é registrado e a cutscene
+        do desfecho (`desafio_final_vitoria` ou `desafio_final_derrota`) segue para
+        a tela de vitória ou de derrota.
+        """
         state = self.engine.get_state()
+        if self._table_id == BOSS_TABLE_ID:
+            self._finish_boss_match(won=state.winner_team is TeamId.TEAM_A)
+            return
+
         self.manager.change_scene(
             SceneState.BAR_MAP,
             {
@@ -507,6 +518,16 @@ class TrucoScene(Scene):
                 'won': state.winner_team is TeamId.TEAM_A,
             },
         )
+
+    def _finish_boss_match(self, *, won: bool) -> None:
+        """Registra o desfecho da batalha final e abre a cutscene correspondente."""
+        if won:
+            self.game_state.record_boss_victory()
+            dialogue_id = 'desafio_final_vitoria'
+        else:
+            self.game_state.record_defeat()
+            dialogue_id = 'desafio_final_derrota'
+        self.manager.change_scene(SceneState.CUTSCENE, {'dialogue_id': dialogue_id})
 
     def _start_next_hand(self) -> None:
         """Inicia a próxima mão no motor e sincroniza a visualização."""

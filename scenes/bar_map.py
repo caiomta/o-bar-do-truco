@@ -518,9 +518,6 @@ class BarMapScene(Scene):
                     f'{self.game_state.coins}/{REQUIRED_BOSS_COINS}{reward_suffix}',
                     is_error=False,
                 )
-            elif raw_table_id == 'boss_ovudo' and not self.game_state.boss_defeated:
-                self.game_state.record_boss_victory()
-                self._set_feedback('Sr. Ovudo Dumpty derrotado!', is_error=False)
 
         self._sync_interactable_visuals()
 
@@ -644,8 +641,9 @@ class BarMapScene(Scene):
         if interactable.target_state is SceneState.TRUCO:
             context['table_id'] = interactable.event_id
             table_number = self._get_table_number(interactable.event_id)
+            # o Boss não é mesa preliminar: `None` evita manter o número da última mesa.
+            self.game_state.current_table = table_number
             if table_number is not None:
-                self.game_state.current_table = table_number
                 context['table_number'] = table_number
         elif interactable.target_state is SceneState.CUTSCENE:
             context['dialogue_id'] = 'npc_bebado'
