@@ -39,7 +39,11 @@ DURATION = 2.5
 BUBBLE_BG: ColorRGB = (255, 243, 207)
 BUBBLE_TEXT: ColorRGB = (24, 34, 32)
 BUBBLE_TELL: ColorRGB = (124, 63, 31)
-BUBBLE_MAX_TEXT = 212
+BUBBLE_MAX_TEXT = 216
+BUBBLE_MAX_LINES = 2
+BUBBLE_LINE_GAP = 4
+BUBBLE_PADDING_X = 12
+BUBBLE_PADDING_Y = 8
 SCREEN_MARGIN = 6
 
 # painel 2x2 no canto inferior esquerdo, livre entre a mão do rival da esquerda
@@ -52,8 +56,8 @@ BUTTON_SIZE = (177, 34)
 # (HAND_CENTERS[TOP] = (640, 140)) e os rivais, logo acima do retrato.
 DEFAULT_ANCHORS = {
     SeatPosition.TOP: (880, 112),
-    SeatPosition.LEFT: (120, 236),
-    SeatPosition.RIGHT: (1160, 236),
+    SeatPosition.LEFT: (120, 230),
+    SeatPosition.RIGHT: (1160, 230),
 }
 # Nos assentos laterais o balão sobe, para não cobrir retrato e cartas.
 BUBBLE_ABOVE = {SeatPosition.LEFT, SeatPosition.RIGHT}
@@ -117,6 +121,35 @@ def _fit(font: pygame.font.Font, text: str, width: int) -> str:
     while text and font.size(text + '...')[0] > width:
         text = text[:-1]
     return text.rstrip() + '...'
+
+
+def _wrap(
+    font: pygame.font.Font, text: str, width: int, max_lines: int = BUBBLE_MAX_LINES
+) -> list[str]:
+    """Quebra texto em até `max_lines` linhas dentro de `width`, truncando só a última."""
+    words = text.split()
+    if not words:
+        return []
+    lines: list[str] = []
+    current = ''
+    for index, word in enumerate(words):
+        candidate = f'{current} {word}' if current else word
+        if font.size(candidate)[0] <= width:
+            current = candidate
+            continue
+        if len(lines) + 1 >= max_lines:
+            remaining = ' '.join((current, *words[index:])) if current else ' '.join(words[index:])
+            lines.append(_fit(font, remaining, width))
+            return lines
+        if current:
+            lines.append(current)
+            current = word
+        else:
+            lines.append(_fit(font, word, width))
+            current = ''
+    if current:
+        lines.append(_fit(font, current, width))
+    return lines
 
 
 def _clamp_x(rect: pygame.Rect) -> pygame.Rect:
@@ -213,7 +246,7 @@ class TrucoSignals:
         self.update(0, state)
         speech, tell = self._seen[player_id]
         # um tique que continua no estado do bot não é novidade: não reexibir
-        new_tell = tell if tell != previous[1] else ''
+        new_tell = decision.tell or (tell if tell != previous[1] else '')
         value = state.round_state.bet.pending_value
         calls = {
             BotActionType.REQUEST_TRUCO: f'Vale {value}!' if value and value > 3 else 'Truco!',
@@ -279,17 +312,21 @@ class TrucoSignals:
         self, surface: pygame.Surface, x: int, y: int, bubble: Bubble, *, above: bool
     ) -> None:
         """Balão com ponta em `(x, y)`, acima ou abaixo dela, sempre dentro da tela."""
-        lines = []
+        lines: list[pygame.Surface] = []
         if bubble.speech:
-            text = _fit(self.font, bubble.speech, BUBBLE_MAX_TEXT)
-            lines.append(self.font.render(text, True, BUBBLE_TEXT))
+            for chunk in _wrap(self.font, bubble.speech, BUBBLE_MAX_TEXT):
+                lines.append(self.font.render(chunk, True, BUBBLE_TEXT))
         if bubble.tell:
-            gesture = _fit(self.small, f'* {bubble.tell} *', BUBBLE_MAX_TEXT)
-            lines.append(self.small.render(gesture, True, BUBBLE_TELL))
+            for chunk in _wrap(self.small, f'* {bubble.tell} *', BUBBLE_MAX_TEXT):
+                lines.append(self.small.render(chunk, True, BUBBLE_TELL))
         if not lines:
             return
-        width = max(line.get_width() for line in lines) + 28
-        height = 14 + 22 * len(lines)
+        width = max(line.get_width() for line in lines) + BUBBLE_PADDING_X * 2
+        height = (
+            sum(line.get_height() for line in lines)
+            + BUBBLE_LINE_GAP * (len(lines) - 1)
+            + BUBBLE_PADDING_Y * 2
+        )
         box = pygame.Rect(0, 0, width, height)
         box.centerx = x
         if above:
@@ -301,5 +338,7 @@ class TrucoSignals:
         _clamp_x(box)
         pygame.draw.polygon(surface, BUBBLE_BG, tip)
         pygame.draw.rect(surface, BUBBLE_BG, box, border_radius=10)
-        for i, line in enumerate(lines):
-            surface.blit(line, line.get_rect(center=(box.centerx, box.top + 18 + i * 22)))
+        cursor_y = box.top + BUBBLE_PADDING_Y
+        for line in lines:
+            surface.blit(line, line.get_rect(midtop=(box.centerx, cursor_y)))
+            cursor_y += line.get_height() + BUBBLE_LINE_GAP

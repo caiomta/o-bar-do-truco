@@ -267,10 +267,10 @@ class TrucoScene(Scene):
         self.assets = AssetLoader()
         self.inventory_overlay = InventoryOverlay(self.game_state, assets=self.assets)
         self.signals = TrucoSignals()
-        self._bot_policy = _RecordingPolicy(TrucoBotPolicy())
         self.engine: TrucoEngine = PaulistaTrucoEngine(
             players=build_table_players(DEFAULT_TABLE_ID)
         )
+        self._bot_policy = self._wrap_engine_policy()
         self._table_id: str = DEFAULT_TABLE_ID
         self.table_title = get_table_config(DEFAULT_TABLE_ID).title
         self.last_effect_result: EffectResult | None = None
@@ -353,12 +353,18 @@ class TrucoScene(Scene):
         self._effect_banner = None
         self._effect_banner_timer = 0.0
 
+    def _wrap_engine_policy(self) -> _RecordingPolicy:
+        """Envolve a política do motor atual para registrar decisões sem sobrescrevê-la."""
+        engine_policy = getattr(self.engine, '_bot_policy', None)
+        inner = engine_policy if isinstance(engine_policy, BotPolicy) else TrucoBotPolicy()
+        return _RecordingPolicy(inner)
+
     def _reset_match_view(self) -> None:
         """Limpa caches visuais e temporizadores ao iniciar ou trocar de motor."""
         # as mesas repetem ids (rival_1, rival_2): retratos da mesa anterior não valem aqui
         self._portraits.clear()
         self.signals.reset()
-        self._bot_policy.pop_decisions()
+        self._bot_policy = self._wrap_engine_policy()
         self.last_effect_result = None
         self._effect_banner = None
         self._effect_banner_timer = 0.0
