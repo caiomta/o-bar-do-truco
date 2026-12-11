@@ -19,7 +19,6 @@ class SceneState(Enum):
     BAR_MAP = 'bar_map'
     CUTSCENE = 'cutscene'
     TRUCO = 'truco'
-    INVENTORY = 'inventory'
     VICTORY = 'victory'
     DEFEAT = 'defeat'
 

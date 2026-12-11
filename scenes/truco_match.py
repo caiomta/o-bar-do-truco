@@ -3,7 +3,7 @@
 Mostra e orquestra o `MatchState` de um `TrucoEngine` (`PaulistaTrucoEngine`) em tempo
 real: mãos dos quatro assentos, vira e manilha, cartas da vaza, placar, histórico das
 vazas, apostas (`3/6/9/12`), Mão de 11, Mão de Ferro, turnos automáticos dos bots,
-controles por mouse/teclado e transição para `SceneState.INVENTORY` preservando a mesa.
+controles por mouse/teclado e overlay modal de inventário (`InventoryOverlay`) preservando a mesa.
 
 Exemplo de uso a partir do mapa ou de um diálogo:
 
@@ -20,6 +20,7 @@ from functools import partial
 
 import pygame
 
+from core.inventory import EffectResult
 from core.settings import SCREEN_WIDTH
 from core.truco.cards import Card
 from core.truco.engine import TrucoEngine
@@ -40,6 +41,7 @@ from data.tables import TABLE_CONFIGS, build_table_players, get_table_config
 from scenes.dialogue import speaker_color, speaker_initials
 from scenes.manager import Scene, SceneContext, SceneManager, SceneState
 from ui.assets_loader import PORTRAITS, AssetLoader
+from ui.inventory_overlay import InventoryOverlay
 from ui.theme import (
     COLOR_HUD_BG,
     COLOR_HUD_BORDER,
@@ -62,7 +64,9 @@ from ui.theme import (
 )
 
 DEFAULT_TABLE_ID = 'mesa_1'
+BOSS_TABLE_ID = 'boss_ovudo'
 TRICK_RESULT_SECONDS = 1.0
+EFFECT_BANNER_SECONDS = 2.5
 BOT_ACTION_DELAY = 0.75
 CARD_HOVER_LIFT = 12
 
@@ -234,11 +238,15 @@ class TrucoScene(Scene):
         if not pygame.font.get_init():
             pygame.font.init()
         self.assets = AssetLoader()
+        self.inventory_overlay = InventoryOverlay(self.game_state, assets=self.assets)
         self.engine: TrucoEngine = PaulistaTrucoEngine(
             players=build_table_players(DEFAULT_TABLE_ID)
         )
         self._table_id: str = DEFAULT_TABLE_ID
         self.table_title = get_table_config(DEFAULT_TABLE_ID).title
+        self.last_effect_result: EffectResult | None = None
+        self._effect_banner: str | None = None
+        self._effect_banner_timer = 0.0
         self.trick_result: TrickResult | None = None
         self._trick_timer = 0.0
         self._bot_timer = 0.0
@@ -253,6 +261,11 @@ class TrucoScene(Scene):
         self._font_small = pygame.font.SysFont('arial', 15, bold=True)
         self._font_banner = pygame.font.SysFont('arial', 20, bold=True)
         self._font_initials = pygame.font.SysFont('arial', 24, bold=True)
+
+    @property
+    def table_id(self) -> str:
+        """Retorna o identificador da mesa atualmente configurada."""
+        return self._table_id
 
     @property
     def showing_trick_result(self) -> bool:
@@ -271,6 +284,7 @@ class TrucoScene(Scene):
             TypeError: Se `context['engine']` não implementar `TrucoEngine`.
         """
         context = context or {}
+        self.inventory_overlay.close()
         raw_engine = context.get('engine')
         has_table_id = 'table_id' in context
 
@@ -305,12 +319,18 @@ class TrucoScene(Scene):
         self._last_state = self.engine.get_state()
 
     def on_exit(self) -> None:
-        """Preserva a partida ativa em memória ao alternar para o inventário."""
+        """Fecha o overlay de inventário e limpa avisos transitórios ao sair da mesa."""
+        self.inventory_overlay.close()
+        self._effect_banner = None
+        self._effect_banner_timer = 0.0
 
     def _reset_match_view(self) -> None:
         """Limpa caches visuais e temporizadores ao iniciar ou trocar de motor."""
         # as mesas repetem ids (rival_1, rival_2): retratos da mesa anterior não valem aqui
         self._portraits.clear()
+        self.last_effect_result = None
+        self._effect_banner = None
+        self._effect_banner_timer = 0.0
         self.trick_result = None
         self._trick_timer = 0.0
         self._bot_timer = 0.0
@@ -471,11 +491,8 @@ class TrucoScene(Scene):
         return controls
 
     def _open_inventory(self) -> None:
-        """Abre a cena de inventário preservando a partida atual em memória."""
-        self.manager.change_scene(
-            SceneState.INVENTORY,
-            {'source': SceneState.TRUCO.value, 'table_id': self._table_id},
-        )
+        """Abre o overlay modal de inventário preservando a partida atual em memória."""
+        self.inventory_overlay.open()
 
     def _return_to_bar(self) -> None:
         """Retorna ao mapa do bar informando a mesa e o resultado da partida."""
@@ -534,12 +551,24 @@ class TrucoScene(Scene):
         )
 
     def handle_events(self, events: list[pygame.event.Event]) -> None:
-        """Processa ações contextuais e jogadas de carta por mouse ou teclado.
+        """Processa overlay de inventário, ações contextuais e jogadas de carta.
 
         Args:
             events: Eventos do quadro atual.
         """
+        allow_items = self._table_id == BOSS_TABLE_ID
         for event in events:
+            if self.inventory_overlay.handle_event(
+                event,
+                engine=self.engine,
+                allow_items=allow_items,
+            ):
+                effect_result = self.inventory_overlay.pop_effect_result()
+                if effect_result is not None and effect_result.success:
+                    self._on_item_activated(effect_result)
+                    self._sync_trick_result()
+                continue
+
             if event.type == pygame.MOUSEMOTION:
                 self._mouse_pos = event.pos
                 state = self.engine.get_state()
@@ -573,6 +602,16 @@ class TrucoScene(Scene):
             else:
                 if self._can_human_play(state) and state.human_player is not None:
                     self._handle_card_input(event, state.human_player, key, clicked)
+
+    def _on_item_activated(self, result: EffectResult) -> None:
+        """Registra o resultado, exibe o banner do superpoder e dispara SFX."""
+        self.last_effect_result = result
+        self._effect_banner = result.message
+        self._effect_banner_timer = EFFECT_BANNER_SECONDS
+        self.inventory_overlay.close()
+        audio = getattr(self.manager, 'audio', None)
+        if audio is not None and hasattr(audio, 'play_sfx'):
+            audio.play_sfx('collect')
 
     def _handle_card_input(
         self,
@@ -608,6 +647,15 @@ class TrucoScene(Scene):
         Args:
             dt: Tempo decorrido desde o último quadro, em segundos.
         """
+        if self.inventory_overlay.is_open:
+            return
+
+        if self._effect_banner is not None:
+            self._effect_banner_timer -= dt
+            if self._effect_banner_timer <= 0:
+                self._effect_banner = None
+                self._effect_banner_timer = 0.0
+
         self._sync_trick_result()
         if self.trick_result is not None:
             self._trick_timer -= dt
@@ -670,6 +718,9 @@ class TrucoScene(Scene):
         self._draw_controls(surface, state)
         if self.trick_result is not None:
             self._draw_banner(surface, self.trick_result.message)
+        elif self._effect_banner is not None:
+            self._draw_banner(surface, self._effect_banner)
+        self.inventory_overlay.draw(surface)
 
     def _draw_hud(self, surface: pygame.Surface, state: MatchState) -> None:
         """Faixa superior: mesa, placar, histórico das 3 vazas e valor da aposta."""
