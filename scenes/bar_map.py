@@ -8,6 +8,7 @@ from core.settings import PLAYER_SPEED, SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE
 from data.items import PRELIMINARY_TABLES
 from scenes.manager import Scene, SceneContext, SceneManager, SceneState
 from ui.assets_loader import AssetLoader
+from ui.inventory_overlay import InventoryOverlay
 from ui.pixel_art import COIN_BY_TABLE
 from ui.theme import (
     COLOR_BOSS,
@@ -115,7 +116,7 @@ VIP_LOCKED_EVENTS: frozenset[str] = frozenset({'boss_ovudo', 'vip_rope'})
 
 COLLECTIBLE_HUD_SPECS: tuple[tuple[str, str], ...] = (
     ('xray_glasses', 'Óculos (Revelação)'),
-    ('house_cachaca', 'Cachaça (Blefe)'),
+    ('house_cachaca', 'Cachaça (Truco)'),
     ('marked_deck', 'Baralho (Vira)'),
 )
 
@@ -344,6 +345,7 @@ class BarMapScene(Scene):
         self.hud_items_font = pygame.font.SysFont('arial', 15, bold=True)
         self.assets = AssetLoader()
         self.coin_icons = self._build_coin_icons()
+        self.inventory_overlay = InventoryOverlay(self.game_state, assets=self.assets)
         self.floor = self._build_floor()
         self._build_map()
         self._sync_interactable_visuals()
@@ -500,6 +502,7 @@ class BarMapScene(Scene):
         Args:
             context: Dados opcionais da transição recebidos pelo gerenciador.
         """
+        self.inventory_overlay.close()
         self.last_context = dict(context) if context is not None else {}
         won = self.last_context.get('won') is True
         raw_table_id = self.last_context.get('table_id') or self.last_context.get('event_id')
@@ -524,33 +527,38 @@ class BarMapScene(Scene):
     def on_exit(self) -> None:
         """Executa limpeza leve ao sair da cena preservando a posição do jogador."""
         self.pending_interactable = None
+        self.inventory_overlay.close()
         if self.player is not None:
             self.player.clear_move_target()
 
     def handle_events(self, events: list[pygame.event.Event]) -> None:
-        """Processa eventos de teclado (E/Enter/I) e clique do mouse.
+        """Processa eventos do overlay de inventário, teclado (E/Enter/I) e mouse.
 
         Args:
             events: Lista de eventos coletados pelo loop principal do Pygame.
         """
         for event in events:
+            if self.inventory_overlay.handle_event(event, allow_items=False):
+                if self.inventory_overlay.is_open:
+                    self._cancel_pending_movement()
+                continue
             if event.type == pygame.KEYDOWN:
                 if event.key in {pygame.K_e, pygame.K_RETURN, pygame.K_KP_ENTER}:
                     self._check_interaction()
-                elif event.key == pygame.K_i:
-                    self._open_inventory()
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 if self.inventory_button_rect.collidepoint(event.pos):
                     self._open_inventory()
                 elif event.pos[1] >= HUD_BAR_HEIGHT:
                     self._handle_mouse_click(event.pos)
 
+    def _cancel_pending_movement(self) -> None:
+        self.pending_interactable = None
+        if self.player is not None:
+            self.player.clear_move_target()
+
     def _open_inventory(self) -> None:
-        context: SceneContext = {
-            'source': SceneState.BAR_MAP.value,
-            'coins': self.game_state.coins,
-        }
-        self.manager.change_scene(SceneState.INVENTORY, context=context)
+        self._cancel_pending_movement()
+        self.inventory_overlay.open()
 
     def _handle_mouse_click(self, mouse_pos: tuple[int, int]) -> None:
         if self.player is None:
@@ -720,6 +728,9 @@ class BarMapScene(Scene):
             if self.feedback_timer == 0.0:
                 self.feedback_message = ''
 
+        if self.inventory_overlay.is_open:
+            return
+
         if self.player is not None:
             self.player.update(dt, self.walls)
 
@@ -733,7 +744,7 @@ class BarMapScene(Scene):
                     self.pending_interactable = None
 
     def draw(self, surface: pygame.Surface) -> None:
-        """Renderiza o bar, HUD de moedas/coletáveis, marcadores de vitória e avisos.
+        """Renderiza o bar, HUD de moedas/coletáveis, avisos e o modal de inventário.
 
         Args:
             surface: Superfície principal onde a cena será desenhada.
@@ -810,3 +821,5 @@ class BarMapScene(Scene):
                 hint_color,
                 topleft=(20, 688),
             )
+
+        self.inventory_overlay.draw(surface)

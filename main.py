@@ -12,7 +12,6 @@ from scenes.dialogue import DialogueScene
 from scenes.end_screen import EndScreenScene
 from scenes.main_menu import MainMenuScene
 from scenes.manager import SceneManager, SceneState
-from scenes.placeholders import PlaceholderScene
 from scenes.truco_match import TrucoScene
 from ui.mute_indicator import MuteIndicator
 
@@ -31,10 +30,6 @@ def _build_scene_manager(game_state: GameState) -> SceneManager:
     manager.register(SceneState.BAR_MAP, BarMapScene)
     manager.register(SceneState.CUTSCENE, DialogueScene)
     manager.register(SceneState.TRUCO, TrucoScene)
-    manager.register(
-        SceneState.INVENTORY,
-        lambda m: PlaceholderScene(m, title='Inventário (Placeholder)'),
-    )
     manager.register(SceneState.VICTORY, EndScreenScene)
     manager.register(SceneState.DEFEAT, EndScreenScene)
     return manager
@@ -46,7 +41,6 @@ SCENE_MUSIC: dict[SceneState, str] = {
     SceneState.BAR_MAP: 'bar',
     SceneState.CUTSCENE: 'bar',
     SceneState.TRUCO: 'bar',
-    SceneState.INVENTORY: 'bar',
     SceneState.VICTORY: 'menu',
     SceneState.DEFEAT: 'menu',
 }

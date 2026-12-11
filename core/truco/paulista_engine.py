@@ -573,7 +573,7 @@ class PaulistaTrucoEngine:
                 message='Apenas pedidos de truco dos adversários podem ser anulados.',
             )
 
-        restored_bet = self._bet_manager.set_current_value(bet.current_value)
+        restored_bet = self._bet_manager.cancel_pending_raise()
         self._state = replace(
             self._state,
             round_state=replace(self._state.round_state, bet=restored_bet),
@@ -587,7 +587,12 @@ class PaulistaTrucoEngine:
         )
 
     def swap_vira(self, context: EffectContext) -> EffectResult:
-        """Troca a carta vira da mão atual e recalcula a manilha vigente.
+        """Troca a carta vira da mão atual garantindo mudança efetiva de manilha.
+
+        Cartas compradas do baralho com o mesmo ``rank`` da vira atual são devolvidas
+        ao fundo do baralho. Caso não exista nenhuma carta de ``rank`` diferente
+        disponível no baralho, retorna ``EffectResult(success=False, ...)`` sem
+        consumir o item nem alterar a vira atual.
 
         Args:
             context: Dicionário com parâmetros contextuais da ativação.
@@ -604,15 +609,18 @@ class PaulistaTrucoEngine:
                 message='Só é possível trocar a vira durante a fase de jogadas.',
             )
 
+        current_vira = self._state.round_state.vira
+        excluded_rank = current_vira and current_vira.rank
+
         try:
-            new_vira, new_manilha_rank = self.draw_vira()
+            new_vira = self._deck.draw_vira_excluding_rank(excluded_rank)
         except ValueError:
             return EffectResult(
                 success=False,
                 effect_type=EffectType.SWAP_VIRA,
-                message='Não há cartas suficientes no baralho para trocar a vira.',
+                message='Não há cartas de valor diferente no baralho para trocar a vira.',
             )
-
+        new_manilha_rank = get_manilha_rank(new_vira)
         self._state = replace(
             self._state,
             round_state=replace(
@@ -624,7 +632,7 @@ class PaulistaTrucoEngine:
         return EffectResult(
             success=True,
             effect_type=EffectType.SWAP_VIRA,
-            message='Carta vira trocada com sucesso.',
+            message='Vira trocada com sucesso.',
             data={'vira': new_vira, 'manilha_rank': new_manilha_rank},
         )
 

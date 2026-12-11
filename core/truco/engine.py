@@ -2,7 +2,7 @@
 
 from typing import Protocol, runtime_checkable
 
-from core.truco.bots import PartnerSignal
+from core.truco.bots import BotDecision, BotPolicy, PartnerSignal
 from core.truco.cards import Card, CardRank
 from core.truco.states import (
     ItemEffectContext,
@@ -115,4 +115,37 @@ class TrucoEngine(Protocol):
 
         Returns:
             Resultado estruturado indicando se o efeito foi aplicado.
+        """
+
+    def respond_hand_of_eleven(self, player_id: str, accept: bool) -> MatchState:
+        """Processa a decisão da dupla com 11 pontos na Mão de 11.
+
+        Args:
+            player_id: Identificador do jogador pertencente à dupla com 11 pontos.
+            accept: ``True`` para jogar valendo 3 pontos; ``False`` para correr
+                e conceder 1 ponto à dupla adversária.
+
+        Returns:
+            Estado atualizado da partida após a decisão.
+        """
+
+    def apply_bot_decision(self, player_id: str, decision: BotDecision) -> MatchState:
+        """Executa uma ``BotDecision`` no motor e persiste fala, blefe e tique.
+
+        Args:
+            player_id: Identificador do bot responsável pela ação.
+            decision: Decisão estruturada produzida pela política do bot.
+
+        Returns:
+            Estado atualizado da partida após executar a ação e gravar o feedback.
+        """
+
+    def step_bot_turn(self, policy: BotPolicy | None = None) -> MatchState:
+        """Executa uma única ação autônoma de bot aplicável ao estado atual.
+
+        Args:
+            policy: Política opcional de decisão para sobrescrever a padrão do motor.
+
+        Returns:
+            Estado atualizado da partida (ou inalterado se aguardar jogador humano).
         """
