@@ -621,6 +621,14 @@ class PaulistaTrucoEngine:
                 message='Não há cartas de valor diferente no baralho para trocar a vira.',
             )
         new_manilha_rank = get_manilha_rank(new_vira)
+        self._state = replace(
+            self._state,
+            round_state=replace(
+                self._state.round_state,
+                vira=new_vira,
+                manilha_rank=new_manilha_rank,
+            ),
+        )
         return EffectResult(
             success=True,
             effect_type=EffectType.SWAP_VIRA,
